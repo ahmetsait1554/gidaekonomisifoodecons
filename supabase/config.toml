@@ -1,0 +1,7 @@
+project_id = "foodecon"
+
+[functions.newsletter-subscribe]
+verify_jwt = false
+
+[functions.newsletter-broadcast]
+verify_jwt = false

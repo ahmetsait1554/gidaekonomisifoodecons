@@ -1,0 +1,1337 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import {
+  ArrowLeft, Plus, Pencil, Trash2, Eye, EyeOff, LogOut, Newspaper,
+  Loader2, ImagePlus, BarChart3, Quote as QuoteIcon, Type, Check, X,
+  CalendarDays, AlertTriangle, Save, StickyNote, TrendingUp,
+} from 'lucide-react';
+import {
+  AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
+} from 'recharts';
+import { supabase, DbArticle, DbSupport, DbCriticalDate, DbMarketNote, DbMarketDipnot, GorselDogrulamaHatasi, fetchAllArticles, fetchSupports, fetchCriticalDates, fetchMarketNotes, addMarketNote, deleteMarketNote, fetchMarketDipnots, addMarketDipnot, deleteMarketDipnot, uploadNewsImage } from '@/lib/supabase';
+import { useAuth } from '@/lib/AuthContext';
+
+const bolumler = [
+  { value: 'manset', label: 'Manşet' },
+  { value: 'gundem', label: 'Gündem' },
+  { value: 'piyasalar', label: 'Piyasalar' },
+  { value: 'analiz', label: 'Analiz' },
+  { value: 'gastro', label: 'Gastro Ekonomi' },
+  { value: 'global', label: 'Global' },
+  { value: 'iklim', label: 'İklim Adaptasyonu' },
+];
+
+const bolumAdi = (v: string) => bolumler.find((b) => b.value === v)?.label ?? v;
+
+interface GrafikSatiri {
+  label: string;
+  value: string;
+}
+
+type GrafikTuru = 'alan' | 'dikey' | 'yatay' | 'daire';
+
+const grafikTurleri: { value: GrafikTuru; label: string }[] = [
+  { value: 'alan', label: 'Alan (Eğilim)' },
+  { value: 'dikey', label: 'Dikey Sütun' },
+  { value: 'yatay', label: 'Yatay Sütun' },
+  { value: 'daire', label: 'Daire (Paylar)' },
+];
+
+interface FormState {
+  title: string;
+  lede: string;
+  section: string;
+  category: string;
+  author: string;
+  font_size: 'normal' | 'buyuk';
+  read_minutes: number;
+  image_url: string;
+  published: boolean;
+  chart: GrafikSatiri[];
+  chart_type: GrafikTuru;
+  quoteText: string;
+  quoteSource: string;
+  body: { heading: string; paragraphs: string }[];
+}
+
+const bosForm: FormState = {
+  title: '',
+  lede: '',
+  section: 'gundem',
+  category: 'Haber',
+  author: '',
+  font_size: 'normal',
+  read_minutes: 3,
+  image_url: '',
+  published: false,
+  chart: [],
+  chart_type: 'alan',
+  quoteText: '',
+  quoteSource: '',
+  body: [{ heading: '', paragraphs: '' }],
+};
+
+function haberiFormaCevir(a: DbArticle): FormState {
+  return {
+    title: a.title,
+    lede: a.lede,
+    section: a.section,
+    category: a.category,
+    author: a.author,
+    font_size: a.font_size,
+    read_minutes: a.read_minutes,
+    image_url: a.image_url ?? '',
+    published: a.published,
+    chart: (a.chart ?? []).map((c) => ({ label: c.label, value: String(c.value) })),
+    chart_type: (a.chart_type ?? 'alan') as GrafikTuru,
+    quoteText: a.quote?.text ?? '',
+    quoteSource: a.quote?.source ?? '',
+    body: a.body.length
+      ? a.body.map((s) => ({ heading: s.heading, paragraphs: s.paragraphs.join('\n\n') }))
+      : [{ heading: '', paragraphs: '' }],
+  };
+}
+
+const PIE_COLORS = ['#E67E22', '#132238', '#16A34A', '#D35400', '#64748b', '#94A3B8', '#F59E0B', '#0EA5E9'];
+
+function inputCls(extra = '') {
+  return `w-full rounded-md border border-[#E2E8F0] px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand ${extra}`;
+}
+
+function Label({ children, className = '' }: { children: React.ReactNode; className?: string }) {
+  return <label className={`block text-xs font-semibold text-slate-600 mb-1.5 ${className}`}>{children}</label>;
+}
+
+export default function EditorPanel() {
+  const { user, profile, loading } = useAuth();
+  const navigate = useNavigate();
+  const [sekme, setSekme] = useState<'haberler' | 'destekler' | 'tarihler' | 'notlar' | 'dipnot'>('haberler');
+  const [haberler, setHaberler] = useState<DbArticle[]>([]);
+  const [yukleniyor, setYukleniyor] = useState(true);
+  const [hata, setHata] = useState<string | null>(null);
+  const [duzenlenen, setDuzenlenen] = useState<DbArticle | 'yeni' | null>(null);
+  const [kaydediliyor, setKaydediliyor] = useState(false);
+
+  const yukle = useCallback(async () => {
+    try {
+      setYukleniyor(true);
+      setHata(null);
+      const data = await fetchAllArticles();
+      setHaberler(data);
+    } catch {
+      setHata('Haberler yüklenemedi. Editör yetkiniz olmayabilir.');
+    } finally {
+      setYukleniyor(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!loading && profile?.role === 'editor') yukle();
+  }, [loading, profile?.role, yukle]);
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-[50vh] text-slate-400">
+        <Loader2 className="h-6 w-6 animate-spin" />
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="page-enter mx-auto max-w-7xl px-4 py-16 text-center">
+        <h1 className="text-xl font-bold text-navy-900 mb-3">Bu alana erişmek için giriş yapmalısınız</h1>
+        <Link to="/editor-giris" className="inline-block rounded-md bg-brand px-6 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark">
+          Editör Girişi
+        </Link>
+      </div>
+    );
+  }
+
+  if (profile?.role !== 'editor') {
+    return (
+      <div className="page-enter mx-auto max-w-7xl px-4 py-16 text-center">
+        <h1 className="text-xl font-bold text-navy-900 mb-2">Editör yetkiniz bulunmuyor</h1>
+        <p className="text-sm text-slate-500">
+          Haber ekleme ve yayınlama yalnızca editör rolündeki hesaplar tarafından yapılabilir.
+        </p>
+        <button
+          onClick={async () => {
+            await supabase.auth.signOut();
+            navigate('/');
+          }}
+          className="mt-6 inline-block rounded-md border border-[#E2E8F0] px-6 py-2.5 text-sm font-semibold text-slate-600 hover:bg-white"
+        >
+          Çıkış Yap
+        </button>
+      </div>
+    );
+  }
+
+  const yayinla = async (a: DbArticle) => {
+    await supabase.from('articles').update({ published: !a.published }).eq('id', a.id);
+    yukle();
+  };
+
+  const sil = async (a: DbArticle) => {
+    if (!window.confirm(`"${a.title}" başlıklı haber kalıcı olarak silinecek. Onaylıyor musunuz?`)) return;
+    await supabase.from('articles').delete().eq('id', a.id);
+    yukle();
+  };
+
+  const cikis = async () => {
+    await supabase.auth.signOut();
+    navigate('/');
+  };
+
+  return (
+    <div className="page-enter mx-auto max-w-7xl px-4 sm:px-6 py-8">
+      <div className="flex items-center justify-between gap-4 mb-6">
+        <div>
+          <Link to="/" className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-brand transition-colors mb-2">
+            <ArrowLeft className="h-4 w-4" /> Ana Sayfaya Dön
+          </Link>
+          <h1 className="text-2xl lg:text-3xl font-extrabold text-navy-900">Editör Paneli</h1>
+          <p className="text-sm text-slate-500 mt-1">
+            {profile?.display_name ?? user.email} · Editör
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <button
+            onClick={() => setDuzenlenen('yeni')}
+            className="flex items-center gap-2 rounded-md bg-brand px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark transition-colors"
+          >
+            <Plus className="h-4 w-4" /> Yeni Haber
+          </button>
+          <button
+            onClick={cikis}
+            className="flex items-center gap-2 rounded-md border border-[#E2E8F0] bg-white px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50"
+          >
+            <LogOut className="h-4 w-4" /> Çıkış
+          </button>
+        </div>
+      </div>
+
+      {duzenlenen ? (
+        <HaberForm
+          mevcut={duzenlenen === 'yeni' ? null : duzenlenen}
+          onKaydet={() => {
+            setDuzenlenen(null);
+            yukle();
+          }}
+          onIptal={() => setDuzenlenen(null)}
+          kaydediliyor={kaydediliyor}
+          setKaydediliyor={setKaydediliyor}
+        />
+      ) : (
+        <>
+          {/* Sekmeler */}
+          <div className="flex gap-2 mb-5">
+            {([
+              { k: 'haberler', label: 'Haberler', icon: Newspaper },
+              { k: 'destekler', label: 'Devlet Destekleri', icon: CalendarDays },
+              { k: 'tarihler', label: 'Kritik Tarihler', icon: AlertTriangle },
+              { k: 'notlar', label: 'Piyasalar Notları', icon: StickyNote },
+              { k: 'dipnot', label: 'Kazananlar/Kaybedenler Dipnotu', icon: TrendingUp },
+            ] as const).map((t) => (
+              <button
+                key={t.k}
+                onClick={() => setSekme(t.k)}
+                className={`flex items-center gap-2 rounded-md px-4 py-2.5 text-sm font-semibold transition-colors ${
+                  sekme === t.k
+                    ? 'bg-navy-900 text-white'
+                    : 'bg-white border border-[#E2E8F0] text-slate-600 hover:border-brand hover:text-brand'
+                }`}
+              >
+                <t.icon className="h-4 w-4" />
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          {sekme === 'haberler' && (
+          <div className="bg-white rounded-lg border border-[#E2E8F0] overflow-hidden">
+          <div className="flex items-center gap-2 px-5 py-4 border-b border-[#E2E8F0] bg-navy-900">
+            <Newspaper className="h-4 w-4 text-brand" />
+            <h2 className="text-sm font-bold uppercase tracking-wide text-white">Haberler</h2>
+          </div>
+          {yukleniyor ? (
+            <div className="flex items-center justify-center py-16 text-slate-400">
+              <Loader2 className="h-6 w-6 animate-spin" />
+            </div>
+          ) : hata ? (
+            <div className="px-5 py-10 text-center text-sm text-loss">{hata}</div>
+          ) : haberler.length === 0 ? (
+            <div className="px-5 py-10 text-center text-sm text-slate-400">
+              Henüz haber eklenmemiş. "Yeni Haber" butonuyla başlayın.
+            </div>
+          ) : (
+            <ul className="divide-y divide-[#E2E8F0]">
+              {haberler.map((a) => (
+                <li key={a.id} className="flex items-center gap-4 px-5 py-4">
+                  <div className="w-16 h-12 shrink-0 rounded-md overflow-hidden bg-slate-100">
+                    {a.image_url && <img src={a.image_url} alt="" className="h-full w-full object-cover" />}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-brand">{bolumAdi(a.section)}</span>
+                      <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${a.published ? 'bg-green-100 text-gain' : 'bg-slate-100 text-slate-500'}`}>
+                        {a.published ? 'Yayında' : 'Taslak'}
+                      </span>
+                    </div>
+                    <p className="text-sm font-bold text-navy-900 leading-snug truncate">{a.title}</p>
+                    <p className="text-xs text-slate-400 nums">
+                      {a.category} · {new Date(a.created_at).toLocaleDateString('tr-TR')}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      onClick={() => yayinla(a)}
+                      title={a.published ? 'Yayından kaldır' : 'Yayınla'}
+                      className={`flex h-9 w-9 items-center justify-center rounded-md transition-colors ${
+                        a.published ? 'bg-green-50 text-gain hover:bg-green-100' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
+                      }`}
+                    >
+                      {a.published ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+                    </button>
+                    <button
+                      onClick={() => setDuzenlenen(a)}
+                      title="Düzenle"
+                      className="flex h-9 w-9 items-center justify-center rounded-md bg-slate-100 text-slate-600 hover:bg-navy-900 hover:text-white transition-colors"
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </button>
+                    <button
+                      onClick={() => sil(a)}
+                      title="Sil"
+                      className="flex h-9 w-9 items-center justify-center rounded-md bg-slate-100 text-slate-600 hover:bg-loss hover:text-white transition-colors"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          </div>
+          )}
+
+          {sekme === 'destekler' && <DesteklerYonetim />}
+          {sekme === 'tarihler' && <TarihlerYonetim />}
+          {sekme === 'notlar' && <NotlarYonetim />}
+          {sekme === 'dipnot' && <DipnotYonetim />}
+        </>
+      )}
+    </div>
+  );
+}
+
+function HaberForm({
+  mevcut,
+  onKaydet,
+  onIptal,
+  kaydediliyor,
+  setKaydediliyor,
+}: {
+  mevcut: DbArticle | null;
+  onKaydet: () => void;
+  onIptal: () => void;
+  kaydediliyor: boolean;
+  setKaydediliyor: (v: boolean) => void;
+}) {
+  const [form, setForm] = useState<FormState>(mevcut ? haberiFormaCevir(mevcut) : bosForm);
+  const [gorselYukleniyor, setGorselYukleniyor] = useState(false);
+  const [hata, setHata] = useState<string | null>(null);
+
+  const set = <K extends keyof FormState>(key: K, value: FormState[K]) =>
+    setForm((f) => ({ ...f, [key]: value }));
+
+  const gorselYukle = async (file: File) => {
+    setGorselYukleniyor(true);
+    setHata(null);
+    try {
+      const url = await uploadNewsImage(file);
+      set('image_url', url);
+    } catch (e) {
+      if (e instanceof GorselDogrulamaHatasi) {
+        setHata(e.message);
+      } else {
+        console.error('Görsel yükleme hatası:', e);
+        setHata('Görsel yüklenemedi. Lütfen tekrar deneyin.');
+      }
+    } finally {
+      setGorselYukleniyor(false);
+    }
+  };
+
+  const grafikGecerliMi =
+    form.chart.length >= 2 && form.chart.every((c) => c.label.trim() && !isNaN(Number(c.value)));
+
+  const kaydet = async (yayinla: boolean) => {
+    setHata(null);
+    if (!form.title.trim()) {
+      setHata('Haber başlığı zorunludur.');
+      return;
+    }
+    if (form.chart.length > 0 && !grafikGecerliMi) {
+      setHata('Grafik verilerinde tüm satırların etiketi ve sayısal değeri dolu olmalıdır.');
+      return;
+    }
+    setKaydediliyor(true);
+    const kayit = {
+      title: form.title.trim(),
+      lede: form.lede.trim(),
+      section: form.section,
+      category: form.category.trim() || 'Haber',
+      author: form.author.trim() || 'FoodEcon Editörü',
+      font_size: form.font_size,
+      read_minutes: Math.max(1, Number(form.read_minutes) || 3),
+      image_url: form.image_url || null,
+      published: form.published || yayinla,
+      chart: form.chart.length && grafikGecerliMi
+        ? form.chart.map((c) => ({ label: c.label.trim(), value: Number(c.value) }))
+        : null,
+      chart_type: form.chart_type,
+      quote: form.quoteText.trim()
+        ? { text: form.quoteText.trim(), source: form.quoteSource.trim() || 'GıdaEkonomisi' }
+        : null,
+      body: form.body
+        .filter((s) => s.heading.trim() || s.paragraphs.trim())
+        .map((s) => ({
+          heading: s.heading.trim(),
+          paragraphs: s.paragraphs.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean),
+        })),
+    };
+    const { error } = mevcut
+      ? await supabase.from('articles').update(kayit).eq('id', mevcut.id)
+      : await supabase.from('articles').insert(kayit);
+    setKaydediliyor(false);
+    if (error) {
+      console.error('Haber kaydedilemedi:', error);
+      setHata('Haber kaydedilemedi. Lütfen alanları kontrol edip tekrar deneyin.');
+      return;
+    }
+    onKaydet();
+  };
+
+  const grafikOnizleme = grafikGecerliMi
+    ? form.chart.map((c) => ({ label: c.label, value: Number(c.value) }))
+    : null;
+
+  return (
+    <div className="bg-white rounded-lg border border-[#E2E8F0] overflow-hidden">
+      <div className="flex items-center justify-between px-5 py-4 border-b border-[#E2E8F0] bg-navy-900">
+        <h2 className="text-sm font-bold uppercase tracking-wide text-white">
+          {mevcut ? 'Haberi Düzenle' : 'Yeni Haber'}
+        </h2>
+        <button onClick={onIptal} className="p-1.5 rounded hover:bg-white/10">
+          <X className="h-5 w-5 text-white" />
+        </button>
+      </div>
+
+      <div className="p-5 lg:p-6 space-y-6">
+        {hata && (
+          <div className="rounded-md bg-red-50 border border-red-200 px-4 py-3 text-sm text-loss">{hata}</div>
+        )}
+
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div className="lg:col-span-2">
+            <Label>Haber Başlığı *</Label>
+            <input value={form.title} onChange={(e) => set('title', e.target.value)} className={inputCls()} placeholder="Örn: Küresel buğday arzında daralma" />
+          </div>
+
+          <div className="lg:col-span-2">
+            <Label>Spot / Özet Metin</Label>
+            <textarea rows={2} value={form.lede} onChange={(e) => set('lede', e.target.value)} className={inputCls()} placeholder="Haberi bir-iki cümlede özetleyin" />
+          </div>
+
+          <div>
+            <Label>Bulunacağı Alan (Bölüm)</Label>
+            <select value={form.section} onChange={(e) => set('section', e.target.value)} className={inputCls()}>
+              {bolumler.map((b) => (
+                <option key={b.value} value={b.value}>{b.label}</option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <Label>Kategori Etiketi</Label>
+            <input value={form.category} onChange={(e) => set('category', e.target.value)} className={inputCls()} placeholder="Örn: Tahıl Piyasaları" />
+          </div>
+
+          <div>
+            <Label>Yazar</Label>
+            <input value={form.author} onChange={(e) => set('author', e.target.value)} className={inputCls()} placeholder="FoodEcon Editörü" />
+          </div>
+
+          <div>
+            <Label>Okuma Süresi (dakika)</Label>
+            <input type="number" min={1} value={form.read_minutes} onChange={(e) => set('read_minutes', Number(e.target.value))} className={inputCls()} />
+          </div>
+
+          <div>
+            <Label>
+              <span className="flex items-center gap-1.5">
+                <Type className="h-3.5 w-3.5 text-brand" /> Yazı Boyutu
+              </span>
+            </Label>
+            <div className="flex gap-2">
+              {(['normal', 'buyuk'] as const).map((b) => (
+                <button
+                  key={b}
+                  onClick={() => set('font_size', b)}
+                  className={`flex-1 rounded-md border px-3 py-2.5 text-sm font-semibold transition-colors ${
+                    form.font_size === b
+                      ? 'border-brand bg-orange-50 text-brand-dark'
+                      : 'border-[#E2E8F0] text-slate-600 hover:border-brand'
+                  }`}
+                >
+                  {b === 'normal' ? 'Normal' : 'Büyük'}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <Label>Kapak Görseli</Label>
+            {form.image_url ? (
+              <div className="relative rounded-md overflow-hidden border border-[#E2E8F0] aspect-video mb-2 group">
+                <img src={form.image_url} alt="" className="h-full w-full object-cover" />
+                <button
+                  onClick={() => set('image_url', '')}
+                  className="absolute top-2 right-2 flex h-8 w-8 items-center justify-center rounded-md bg-navy-900/80 text-white opacity-0 group-hover:opacity-100 transition-opacity"
+                  title="Görseli kaldır"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+            ) : (
+              <label className="flex flex-col items-center justify-center gap-2 rounded-md border-2 border-dashed border-[#E2E8F0] py-8 cursor-pointer hover:border-brand hover:bg-orange-50/40 transition-colors">
+                {gorselYukleniyor ? (
+                  <Loader2 className="h-6 w-6 animate-spin text-brand" />
+                ) : (
+                  <>
+                    <ImagePlus className="h-6 w-6 text-slate-400" />
+                    <span className="text-xs text-slate-500">Görsel yüklemek için tıklayın</span>
+                  </>
+                )}
+                <input type="file" accept="image/*" className="hidden" onChange={(e) => e.target.files?.[0] && gorselYukle(e.target.files[0])} />
+              </label>
+            )}
+          </div>
+
+          <div className="flex flex-col justify-end">
+            <Label>Yayın Durumu</Label>
+            <div className="flex gap-2">
+              <button
+                onClick={() => set('published', !form.published)}
+                className={`flex-1 flex items-center justify-center gap-2 rounded-md border px-3 py-2.5 text-sm font-semibold transition-colors ${
+                  form.published
+                    ? 'border-green-300 bg-green-50 text-gain'
+                    : 'border-[#E2E8F0] text-slate-600 hover:border-brand'
+                }`}
+              >
+                {form.published ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+                {form.published ? 'Yayında' : 'Taslak'}
+              </button>
+            </div>
+            <p className="text-[11px] text-slate-400 mt-2 leading-relaxed">
+              Taslak haberleri yalnızca editörler görür; "Yayınla" dediğinizde herkes görebilir.
+            </p>
+          </div>
+        </div>
+
+        {/* Grafik bölümü */}
+        <div className="rounded-lg border border-[#E2E8F0] p-4 bg-slate-50">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="flex items-center gap-2 text-sm font-bold text-navy-900">
+              <BarChart3 className="h-4 w-4 text-brand" /> Veri Grafiği (Opsiyonel)
+            </h3>
+            <div className="flex gap-2">
+              {form.chart.length > 0 && (
+                <button
+                  onClick={() => set('chart', [])}
+                  className="rounded-md border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                >
+                  Kaldır
+                </button>
+              )}
+              <button
+                onClick={() => set('chart', [...form.chart, { label: '', value: '' }])}
+                className="rounded-md bg-navy-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-navy-700"
+              >
+                Satır Ekle
+              </button>
+            </div>
+          </div>
+          {form.chart.length > 0 && (
+            <>
+              <div className="mb-4">
+                <Label>Grafik Türü</Label>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {grafikTurleri.map((t) => (
+                    <button
+                      key={t.value}
+                      onClick={() => set('chart_type', t.value)}
+                      className={`rounded-md border px-3 py-2 text-xs font-semibold transition-colors ${
+                        form.chart_type === t.value
+                          ? 'border-brand bg-orange-50 text-brand-dark'
+                          : 'border-[#E2E8F0] bg-white text-slate-600 hover:border-brand'
+                      }`}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="space-y-2 mb-4">
+                {form.chart.map((c, i) => (
+                  <div key={i} className="flex items-center gap-2">
+                    <input
+                      value={c.label}
+                      onChange={(e) => {
+                        const yeni = [...form.chart];
+                        yeni[i] = { ...c, label: e.target.value };
+                        set('chart', yeni);
+                      }}
+                      placeholder="Etiket (örn: Oca)"
+                      className={inputCls()}
+                    />
+                    <input
+                      value={c.value}
+                      onChange={(e) => {
+                        const yeni = [...form.chart];
+                        yeni[i] = { ...c, value: e.target.value };
+                        set('chart', yeni);
+                      }}
+                      placeholder="Değer (sayı)"
+                      className={inputCls()}
+                      inputMode="decimal"
+                    />
+                    <button
+                      onClick={() => set('chart', form.chart.filter((_, j) => j !== i))}
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-slate-400 hover:bg-red-50 hover:text-loss"
+                      title="Satırı sil"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+              {grafikOnizleme && (
+                <div className="h-44 rounded-md bg-white border border-[#E2E8F0] p-3">
+                  <ResponsiveContainer width="100%" height="100%">
+                    {form.chart_type === 'alan' ? (
+                      <AreaChart data={grafikOnizleme}>
+                        <defs>
+                          <linearGradient id="editoGrafikGrad" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor="#E67E22" stopOpacity={0.35} />
+                            <stop offset="100%" stopColor="#E67E22" stopOpacity={0} />
+                          </linearGradient>
+                        </defs>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                        <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} />
+                        <YAxis tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} />
+                        <Tooltip contentStyle={{ borderRadius: 8, border: '1px solid #E2E8F0', fontSize: 12 }} />
+                        <Area type="monotone" dataKey="value" stroke="#D35400" strokeWidth={2.5} fill="url(#editoGrafikGrad)" />
+                      </AreaChart>
+                    ) : form.chart_type === 'dikey' ? (
+                      <BarChart data={grafikOnizleme}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                        <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} />
+                        <YAxis tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} />
+                        <Tooltip contentStyle={{ borderRadius: 8, border: '1px solid #E2E8F0', fontSize: 12 }} />
+                        <Bar dataKey="value" fill="#E67E22" radius={[4, 4, 0, 0]} />
+                      </BarChart>
+                    ) : form.chart_type === 'yatay' ? (
+                      <BarChart data={grafikOnizleme} layout="vertical">
+                        <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" horizontal={false} />
+                        <XAxis type="number" tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} />
+                        <YAxis type="category" dataKey="label" width={80} tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} />
+                        <Tooltip contentStyle={{ borderRadius: 8, border: '1px solid #E2E8F0', fontSize: 12 }} />
+                        <Bar dataKey="value" fill="#D35400" radius={[0, 4, 4, 0]} />
+                      </BarChart>
+                    ) : (
+                      <PieChart>
+                        <Tooltip contentStyle={{ borderRadius: 8, border: '1px solid #E2E8F0', fontSize: 12 }} />
+                        <Pie data={grafikOnizleme} dataKey="value" nameKey="label" innerRadius={30} outerRadius={65} paddingAngle={2}>
+                          {grafikOnizleme.map((_, i) => (
+                            <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />
+                          ))}
+                        </Pie>
+                      </PieChart>
+                    )}
+                  </ResponsiveContainer>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+
+        {/* Alıntı */}
+        <div className="rounded-lg border border-[#E2E8F0] p-4 bg-slate-50">
+          <h3 className="flex items-center gap-2 text-sm font-bold text-navy-900 mb-3">
+            <QuoteIcon className="h-4 w-4 text-brand" /> Öne Çıkarılmış Alıntı (Opsiyonel)
+          </h3>
+          <div className="grid gap-3 lg:grid-cols-2">
+            <textarea
+              rows={2}
+              value={form.quoteText}
+              onChange={(e) => set('quoteText', e.target.value)}
+              placeholder="Alıntı metni"
+              className={inputCls()}
+            />
+            <input
+              value={form.quoteSource}
+              onChange={(e) => set('quoteSource', e.target.value)}
+              placeholder="Kaynak (örn: FoodEcon Analiz Ekibi)"
+              className={inputCls()}
+            />
+          </div>
+        </div>
+
+        {/* Makale bölümleri */}
+        <div>
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="flex items-center gap-2 text-sm font-bold text-navy-900">
+              <Newspaper className="h-4 w-4 text-brand" /> Makale Bölümleri
+            </h3>
+            <button
+              onClick={() => set('body', [...form.body, { heading: '', paragraphs: '' }])}
+              className="rounded-md bg-navy-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-navy-700"
+            >
+              Bölüm Ekle
+            </button>
+          </div>
+          <div className="space-y-4">
+            {form.body.map((s, i) => (
+              <div key={i} className="rounded-lg border border-[#E2E8F0] p-4">
+                <div className="flex items-center justify-between gap-2 mb-2.5">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Bölüm {i + 1}</span>
+                  {form.body.length > 1 && (
+                    <button
+                      onClick={() => set('body', form.body.filter((_, j) => j !== i))}
+                      className="flex h-7 w-7 items-center justify-center rounded-md text-slate-400 hover:bg-red-50 hover:text-loss"
+                      title="Bölümü sil"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+                <input
+                  value={s.heading}
+                  onChange={(e) => {
+                    const yeni = [...form.body];
+                    yeni[i] = { ...s, heading: e.target.value };
+                    set('body', yeni);
+                  }}
+                  placeholder="Alt başlık"
+                  className={inputCls('mb-2.5 font-semibold')}
+                />
+                <textarea
+                  rows={5}
+                  value={s.paragraphs}
+                  onChange={(e) => {
+                    const yeni = [...form.body];
+                    yeni[i] = { ...s, paragraphs: e.target.value };
+                    set('body', yeni);
+                  }}
+                  placeholder="Paragraflar... (paragraflar arasında boş bir satır bırakın)"
+                  className={inputCls()}
+                />
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Aksiyonlar */}
+        <div className="flex items-center gap-3 border-t border-[#E2E8F0] pt-5">
+          <button
+            onClick={() => kaydet(false)}
+            disabled={kaydediliyor}
+            className="flex items-center gap-2 rounded-md border border-[#E2E8F0] px-5 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-60"
+          >
+            {kaydediliyor && <Loader2 className="h-4 w-4 animate-spin" />}
+            {form.published ? <><Check className="h-4 w-4" /> Güncelle</> : 'Taslak Kaydet'}
+          </button>
+          <button
+            onClick={() => kaydet(true)}
+            disabled={kaydediliyor}
+            className="flex items-center gap-2 rounded-md bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark disabled:opacity-60"
+          >
+            {kaydediliyor && <Loader2 className="h-4 w-4 animate-spin" />}
+            <Check className="h-4 w-4" /> {mevcut ? 'Kaydet ve Yayınla' : 'Yayınla'}
+          </button>
+          <button onClick={onIptal} className="ml-auto text-sm font-medium text-slate-500 hover:text-navy-900">
+            Vazgeç
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function NotlarYonetim() {
+  const [notlar, setNotlar] = useState<DbMarketNote[]>([]);
+  const [yukleniyor, setYukleniyor] = useState(true);
+  const [yeniNot, setYeniNot] = useState('');
+  const [kaydediliyor, setKaydediliyor] = useState(false);
+  const [hata, setHata] = useState<string | null>(null);
+
+  const yukle = useCallback(async () => {
+    setYukleniyor(true);
+    const data = await fetchMarketNotes().catch(() => []);
+    setNotlar(data);
+    setYukleniyor(false);
+  }, []);
+
+  useEffect(() => {
+    yukle();
+  }, [yukle]);
+
+  const ekle = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!yeniNot.trim()) return;
+    setKaydediliyor(true);
+    setHata(null);
+    try {
+      await addMarketNote(yeniNot);
+      setYeniNot('');
+      await yukle();
+    } catch {
+      setHata('Not eklenemedi. En fazla 200 karakter olabilir.');
+    } finally {
+      setKaydediliyor(false);
+    }
+  };
+
+  const sil = async (n: DbMarketNote) => {
+    await deleteMarketNote(n.id);
+    yukle();
+  };
+
+  return (
+    <div className="bg-white rounded-lg border border-[#E2E8F0] overflow-hidden">
+      <div className="flex items-center gap-2 px-5 py-4 border-b border-[#E2E8F0] bg-navy-900">
+        <StickyNote className="h-4 w-4 text-brand" />
+        <h2 className="text-sm font-bold uppercase tracking-wide text-white">Piyasalar Notları</h2>
+      </div>
+      <div className="p-5 space-y-4">
+        <p className="text-xs text-slate-500 leading-relaxed">
+          Ana sayfadaki Piyasalar bölümünün altında okurlara kısa piyasa notları olarak gösterilir.
+        </p>
+        <form onSubmit={ekle} className="flex items-start gap-2">
+          <div className="flex-1">
+            <textarea
+              rows={2}
+              value={yeniNot}
+              onChange={(e) => setYeniNot(e.target.value)}
+              maxLength={200}
+              placeholder="Örn: CBOT buğday vadeli işlemlerinde haftalık +%1,2'lik yükseliş..."
+              className={inputCls()}
+            />
+            <p className="text-[11px] text-slate-400 mt-1 nums">{yeniNot.length}/200</p>
+          </div>
+          <button
+            type="submit"
+            disabled={kaydediliyor || !yeniNot.trim()}
+            className="flex items-center gap-1.5 rounded-md bg-brand px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark disabled:opacity-60"
+          >
+            {kaydediliyor ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+            Not Ekle
+          </button>
+        </form>
+        {hata && <div className="rounded-md bg-red-50 border border-red-200 px-4 py-3 text-sm text-loss">{hata}</div>}
+        {yukleniyor ? (
+          <div className="flex justify-center py-8 text-slate-300">
+            <Loader2 className="h-6 w-6 animate-spin" />
+          </div>
+        ) : notlar.length === 0 ? (
+          <p className="py-8 text-center text-sm text-slate-400">Henüz not eklenmemiş.</p>
+        ) : (
+          <ul className="divide-y divide-[#E2E8F0] border border-[#E2E8F0] rounded-md">
+            {notlar.map((n) => (
+              <li key={n.id} className="flex items-start gap-3 px-4 py-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm text-navy-900 leading-relaxed">{n.note}</p>
+                  <p className="text-[11px] text-slate-400 nums mt-1">
+                    {new Date(n.created_at).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' })}
+                  </p>
+                </div>
+                <button
+                  onClick={() => sil(n)}
+                  title="Notu sil"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-slate-400 hover:bg-red-50 hover:text-loss"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function DipnotYonetim() {
+  const [dipnotlar, setDipnotlar] = useState<DbMarketDipnot[]>([]);
+  const [yukleniyor, setYukleniyor] = useState(true);
+  const [yeniDipnot, setYeniDipnot] = useState('');
+  const [kaydediliyor, setKaydediliyor] = useState(false);
+  const [hata, setHata] = useState<string | null>(null);
+
+  const yukle = useCallback(async () => {
+    setYukleniyor(true);
+    const data = await fetchMarketDipnots().catch(() => []);
+    setDipnotlar(data);
+    setYukleniyor(false);
+  }, []);
+
+  useEffect(() => {
+    yukle();
+  }, [yukle]);
+
+  const ekle = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!yeniDipnot.trim()) return;
+    setKaydediliyor(true);
+    setHata(null);
+    try {
+      await addMarketDipnot(yeniDipnot);
+      setYeniDipnot('');
+      await yukle();
+    } catch {
+      setHata('Dipnot eklenemedi. En fazla 300 karakter olabilir.');
+    } finally {
+      setKaydediliyor(false);
+    }
+  };
+
+  const sil = async (d: DbMarketDipnot) => {
+    if (!window.confirm('Dipnot kalıcı olarak silinecek. Onaylıyor musunuz?')) return;
+    await deleteMarketDipnot(d.id);
+    yukle();
+  };
+
+  return (
+    <div className="bg-white rounded-lg border border-[#E2E8F0] overflow-hidden">
+      <div className="flex items-center gap-2 px-5 py-4 border-b border-[#E2E8F0] bg-navy-900">
+        <TrendingUp className="h-4 w-4 text-brand" />
+        <h2 className="text-sm font-bold uppercase tracking-wide text-white">Kazananlar/Kaybedenler Dipnotu</h2>
+      </div>
+      <div className="p-5 space-y-4">
+        <p className="text-xs text-slate-500 leading-relaxed">
+          Piyasa Verileri sayfasındaki "En Çok Kazananlar ve Kaybedenler" listesinin altında, tarım
+          ürünlerinde fiyatı en çok yükselen ve düşen ürünlerle ilgili okur dipnotu olarak gösterilir.
+          En yeni dipnot öne çıkar.
+        </p>
+        <form onSubmit={ekle} className="flex items-start gap-2">
+          <div className="flex-1">
+            <textarea
+              rows={2}
+              value={yeniDipnot}
+              onChange={(e) => setYeniDipnot(e.target.value)}
+              maxLength={300}
+              placeholder="Örn: Kahve ve şekerde kuraklık kaynaklı arz daralması yükselişleri sürdürüyor; mısırda hasat baskısı düşüşleri derinleştiriyor..."
+              className={inputCls()}
+            />
+            <p className="text-[11px] text-slate-400 mt-1 nums">{yeniDipnot.length}/300</p>
+          </div>
+          <button
+            type="submit"
+            disabled={kaydediliyor || !yeniDipnot.trim()}
+            className="flex items-center gap-1.5 rounded-md bg-brand px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark disabled:opacity-60"
+          >
+            {kaydediliyor ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+            Dipnot Ekle
+          </button>
+        </form>
+        {hata && <div className="rounded-md bg-red-50 border border-red-200 px-4 py-3 text-sm text-loss">{hata}</div>}
+        {yukleniyor ? (
+          <div className="flex justify-center py-8 text-slate-300">
+            <Loader2 className="h-6 w-6 animate-spin" />
+          </div>
+        ) : dipnotlar.length === 0 ? (
+          <p className="py-8 text-center text-sm text-slate-400">Henüz dipnot eklenmemiş.</p>
+        ) : (
+          <ul className="divide-y divide-[#E2E8F0] border border-[#E2E8F0] rounded-md">
+            {dipnotlar.map((d, i) => (
+              <li key={d.id} className="flex items-start gap-3 px-4 py-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm text-navy-900 leading-relaxed">{d.dipnot}</p>
+                  <p className="text-[11px] text-slate-400 nums mt-1">
+                    {new Date(d.created_at).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' })}
+                    {i === 0 && <span className="ml-2 rounded bg-green-100 text-gain px-1.5 py-0.5 font-bold uppercase">Görünen</span>}
+                  </p>
+                </div>
+                <button
+                  onClick={() => sil(d)}
+                  title="Dipnotu sil"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-slate-400 hover:bg-red-50 hover:text-loss"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function destekTarihFormat(t: string | null): string {
+  if (!t) return '';
+  return new Date(t + 'T00:00:00').toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' });
+}
+
+function DesteklerYonetim() {
+  const [destekler, setDestekler] = useState<DbSupport[]>([]);
+  const [yukleniyor, setYukleniyor] = useState(true);
+  const [duzenlenen, setDuzenlenen] = useState<DbSupport | 'yeni' | null>(null);
+
+  const yukle = useCallback(async () => {
+    setYukleniyor(true);
+    const data = await fetchSupports().catch(() => []);
+    setDestekler(data);
+    setYukleniyor(false);
+  }, []);
+
+  useEffect(() => {
+    yukle();
+  }, [yukle]);
+
+  const sil = async (d: DbSupport) => {
+    if (!window.confirm(`"${d.title}" destek kaydı silinecek. Onaylıyor musunuz?`)) return;
+    await supabase.from('supports').delete().eq('id', d.id);
+    yukle();
+  };
+
+  return duzenlenen ? (
+    <DestekForm
+      mevcut={duzenlenen === 'yeni' ? null : duzenlenen}
+      onKaydet={() => {
+        setDuzenlenen(null);
+        yukle();
+      }}
+      onIptal={() => setDuzenlenen(null)}
+    />
+  ) : (
+    <div className="bg-white rounded-lg border border-[#E2E8F0] overflow-hidden">
+      <div className="flex items-center justify-between px-5 py-4 border-b border-[#E2E8F0] bg-navy-900">
+        <h2 className="text-sm font-bold uppercase tracking-wide text-white">Devlet Destekleri ve Hibeleri</h2>
+        <button
+          onClick={() => setDuzenlenen('yeni')}
+          className="flex items-center gap-1.5 rounded-md bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-dark"
+        >
+          <Plus className="h-3.5 w-3.5" /> Yeni Destek
+        </button>
+      </div>
+      {yukleniyor ? (
+        <div className="flex justify-center py-12 text-slate-300">
+          <Loader2 className="h-6 w-6 animate-spin" />
+        </div>
+      ) : destekler.length === 0 ? (
+        <p className="px-5 py-10 text-center text-sm text-slate-400">Henüz destek kaydı yok.</p>
+      ) : (
+        <ul className="divide-y divide-[#E2E8F0]">
+          {destekler.map((d) => (
+            <li key={d.id} className="flex items-center gap-4 px-5 py-4">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${d.status === 'Aktif' ? 'bg-green-100 text-gain' : 'bg-orange-100 text-[#D35400]'}`}>
+                    {d.status}
+                  </span>
+                  {d.deadline && (
+                    <span className="nums text-[11px] text-slate-400">Son başvuru: {destekTarihFormat(d.deadline)}</span>
+                  )}
+                </div>
+                <p className="text-sm font-bold text-navy-900 leading-snug">{d.title}</p>
+                <p className="text-xs text-slate-500 line-clamp-1">{d.description}</p>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  onClick={() => setDuzenlenen(d)}
+                  title="Düzenle"
+                  className="flex h-9 w-9 items-center justify-center rounded-md bg-slate-100 text-slate-600 hover:bg-navy-900 hover:text-white transition-colors"
+                >
+                  <Pencil className="h-4 w-4" />
+                </button>
+                <button
+                  onClick={() => sil(d)}
+                  title="Sil"
+                  className="flex h-9 w-9 items-center justify-center rounded-md bg-slate-100 text-slate-600 hover:bg-loss hover:text-white transition-colors"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function DestekForm({
+  mevcut, onKaydet, onIptal,
+}: {
+  mevcut: DbSupport | null;
+  onKaydet: () => void;
+  onIptal: () => void;
+}) {
+  const [form, setForm] = useState({
+    title: mevcut?.title ?? '',
+    description: mevcut?.description ?? '',
+    status: mevcut?.status ?? 'Aktif',
+    deadline: mevcut?.deadline ?? '',
+  });
+  const [kaydediliyor, setKaydediliyor] = useState(false);
+  const [hata, setHata] = useState<string | null>(null);
+
+  const kaydet = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!form.title.trim()) {
+      setHata('Destek başlığı zorunludur.');
+      return;
+    }
+    setKaydediliyor(true);
+    const kayit = {
+      title: form.title.trim(),
+      description: form.description.trim(),
+      status: form.status,
+      deadline: form.deadline || null,
+    };
+    const { error } = mevcut
+      ? await supabase.from('supports').update(kayit).eq('id', mevcut.id)
+      : await supabase.from('supports').insert(kayit);
+    setKaydediliyor(false);
+    if (error) {
+      console.error('Destek kaydı kaydedilemedi:', error);
+      setHata('Kaydedilemedi. Lütfen alanları kontrol edip tekrar deneyin.');
+      return;
+    }
+    onKaydet();
+  };
+
+  return (
+    <div className="bg-white rounded-lg border border-[#E2E8F0] overflow-hidden">
+      <div className="flex items-center justify-between px-5 py-4 border-b border-[#E2E8F0] bg-navy-900">
+        <h2 className="text-sm font-bold uppercase tracking-wide text-white">
+          {mevcut ? 'Destek Kaydını Düzenle' : 'Yeni Destek Kaydı'}
+        </h2>
+        <button onClick={onIptal} className="p-1.5 rounded hover:bg-white/10">
+          <X className="h-5 w-5 text-white" />
+        </button>
+      </div>
+      <form onSubmit={kaydet} className="p-5 lg:p-6 space-y-5">
+        {hata && <div className="rounded-md bg-red-50 border border-red-200 px-4 py-3 text-sm text-loss">{hata}</div>}
+        <div>
+          <Label className="!text-[11px] !uppercase !tracking-wider !text-navy-900">Başlık *</Label>
+          <input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className={inputCls()} placeholder="Örn: Mazot ve Gübre Desteği" />
+        </div>
+        <div>
+          <Label className="!text-[11px] !uppercase !tracking-wider !text-navy-900">Açıklama</Label>
+          <textarea rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className={inputCls()} />
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <Label className="!text-[11px] !uppercase !tracking-wider !text-navy-900">Durum</Label>
+            <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as 'Aktif' | 'Açık' })} className={inputCls()}>
+              <option value="Aktif">Aktif</option>
+              <option value="Açık">Açık</option>
+            </select>
+          </div>
+          <div>
+            <Label className="!text-[11px] !uppercase !tracking-wider !text-navy-900">Son Başvuru Tarihi</Label>
+            <input type="date" value={form.deadline} onChange={(e) => setForm({ ...form, deadline: e.target.value })} className={inputCls()} />
+          </div>
+        </div>
+        <div className="flex items-center gap-3 border-t border-[#E2E8F0] pt-4">
+          <button type="submit" disabled={kaydediliyor} className="flex items-center gap-2 rounded-md bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark disabled:opacity-60">
+            {kaydediliyor ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+            Kaydet
+          </button>
+          <button type="button" onClick={onIptal} className="text-sm font-medium text-slate-500 hover:text-navy-900">
+            Vazgeç
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function TarihlerYonetim() {
+  const [tarihler, setTarihler] = useState<DbCriticalDate[]>([]);
+  const [yukleniyor, setYukleniyor] = useState(true);
+  const [duzenlenen, setDuzenlenen] = useState<DbCriticalDate | 'yeni' | null>(null);
+
+  const yukle = useCallback(async () => {
+    setYukleniyor(true);
+    const data = await fetchCriticalDates().catch(() => []);
+    setTarihler(data);
+    setYukleniyor(false);
+  }, []);
+
+  useEffect(() => {
+    yukle();
+  }, [yukle]);
+
+  const sil = async (k: DbCriticalDate) => {
+    if (!window.confirm(`"${k.title}" kritik tarih kaydı silinecek. Onaylıyor musunuz?`)) return;
+    await supabase.from('critical_dates').delete().eq('id', k.id);
+    yukle();
+  };
+
+  return duzenlenen ? (
+    <TarihForm
+      mevcut={duzenlenen === 'yeni' ? null : duzenlenen}
+      onKaydet={() => {
+        setDuzenlenen(null);
+        yukle();
+      }}
+      onIptal={() => setDuzenlenen(null)}
+    />
+  ) : (
+    <div className="bg-white rounded-lg border border-[#E2E8F0] overflow-hidden">
+      <div className="flex items-center justify-between px-5 py-4 border-b border-[#E2E8F0] bg-navy-900">
+        <h2 className="text-sm font-bold uppercase tracking-wide text-white">Yaklaşan Kritik Tarihler</h2>
+        <button
+          onClick={() => setDuzenlenen('yeni')}
+          className="flex items-center gap-1.5 rounded-md bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-dark"
+        >
+          <Plus className="h-3.5 w-3.5" /> Yeni Tarih
+        </button>
+      </div>
+      {yukleniyor ? (
+        <div className="flex justify-center py-12 text-slate-300">
+          <Loader2 className="h-6 w-6 animate-spin" />
+        </div>
+      ) : tarihler.length === 0 ? (
+        <p className="px-5 py-10 text-center text-sm text-slate-400">Henüz kritik tarih kaydı yok.</p>
+      ) : (
+        <ul className="divide-y divide-[#E2E8F0]">
+          {tarihler.map((k) => (
+            <li key={k.id} className="flex items-center gap-4 px-5 py-4">
+              <div className="min-w-0 flex-1">
+                <span className={`inline-block rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${k.kind === 'risk' ? 'bg-red-100 text-loss' : 'bg-orange-100 text-[#D35400]'}`}>
+                  {k.kind === 'risk' ? 'Risk Uyarısı' : 'Son Başvuru'}
+                </span>
+                <p className="text-sm font-bold text-navy-900 leading-snug mt-1">{k.title}</p>
+                <p className="text-xs text-slate-500 line-clamp-1">{k.description}</p>
+                {k.due_date && (
+                  <p className="nums text-[11px] text-slate-400 mt-0.5">Tarih: {destekTarihFormat(k.due_date)}</p>
+                )}
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  onClick={() => setDuzenlenen(k)}
+                  title="Düzenle"
+                  className="flex h-9 w-9 items-center justify-center rounded-md bg-slate-100 text-slate-600 hover:bg-navy-900 hover:text-white transition-colors"
+                >
+                  <Pencil className="h-4 w-4" />
+                </button>
+                <button
+                  onClick={() => sil(k)}
+                  title="Sil"
+                  className="flex h-9 w-9 items-center justify-center rounded-md bg-slate-100 text-slate-600 hover:bg-loss hover:text-white transition-colors"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function TarihForm({
+  mevcut, onKaydet, onIptal,
+}: {
+  mevcut: DbCriticalDate | null;
+  onKaydet: () => void;
+  onIptal: () => void;
+}) {
+  const [form, setForm] = useState({
+    title: mevcut?.title ?? '',
+    description: mevcut?.description ?? '',
+    kind: mevcut?.kind ?? 'basvuru',
+    due_date: mevcut?.due_date ?? '',
+  });
+  const [kaydediliyor, setKaydediliyor] = useState(false);
+  const [hata, setHata] = useState<string | null>(null);
+
+  const kaydet = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!form.title.trim()) {
+      setHata('Başlık zorunludur.');
+      return;
+    }
+    setKaydediliyor(true);
+    const kayit = {
+      title: form.title.trim(),
+      description: form.description.trim(),
+      kind: form.kind,
+      due_date: form.due_date || null,
+    };
+    const { error } = mevcut
+      ? await supabase.from('critical_dates').update(kayit).eq('id', mevcut.id)
+      : await supabase.from('critical_dates').insert(kayit);
+    setKaydediliyor(false);
+    if (error) {
+      console.error('Kritik tarih kaydedilemedi:', error);
+      setHata('Kaydedilemedi. Lütfen alanları kontrol edip tekrar deneyin.');
+      return;
+    }
+    onKaydet();
+  };
+
+  return (
+    <div className="bg-white rounded-lg border border-[#E2E8F0] overflow-hidden">
+      <div className="flex items-center justify-between px-5 py-4 border-b border-[#E2E8F0] bg-navy-900">
+        <h2 className="text-sm font-bold uppercase tracking-wide text-white">
+          {mevcut ? 'Kritik Tarihi Düzenle' : 'Yeni Kritik Tarih'}
+        </h2>
+        <button onClick={onIptal} className="p-1.5 rounded hover:bg-white/10">
+          <X className="h-5 w-5 text-white" />
+        </button>
+      </div>
+      <form onSubmit={kaydet} className="p-5 lg:p-6 space-y-5">
+        {hata && <div className="rounded-md bg-red-50 border border-red-200 px-4 py-3 text-sm text-loss">{hata}</div>}
+        <div>
+          <Label className="!text-[11px] !uppercase !tracking-wider !text-navy-900">Başlık *</Label>
+          <input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className={inputCls()} placeholder="Örn: Don riski uyarısı: İç Anadolu" />
+        </div>
+        <div>
+          <Label className="!text-[11px] !uppercase !tracking-wider !text-navy-900">Açıklama</Label>
+          <textarea rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className={inputCls()} />
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <Label className="!text-[11px] !uppercase !tracking-wider !text-navy-900">Tür</Label>
+            <select value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value as 'risk' | 'basvuru' })} className={inputCls()}>
+              <option value="basvuru">Son Başvuru</option>
+              <option value="risk">Risk Uyarısı</option>
+            </select>
+          </div>
+          <div>
+            <Label className="!text-[11px] !uppercase !tracking-wider !text-navy-900">Tarih</Label>
+            <input type="date" value={form.due_date} onChange={(e) => setForm({ ...form, due_date: e.target.value })} className={inputCls()} />
+          </div>
+        </div>
+        <div className="flex items-center gap-3 border-t border-[#E2E8F0] pt-4">
+          <button type="submit" disabled={kaydediliyor} className="flex items-center gap-2 rounded-md bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark disabled:opacity-60">
+            {kaydediliyor ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+            Kaydet
+          </button>
+          <button type="button" onClick={onIptal} className="text-sm font-medium text-slate-500 hover:text-navy-900">
+            Vazgeç
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
