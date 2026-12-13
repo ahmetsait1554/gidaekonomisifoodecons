@@ -300,3 +300,37 @@ export async function subscribeNewsletter(email: string, name: string): Promise<
   if (error) throw error;
   return data?.message ?? 'Aboneliğiniz alındı.';
 }
+
+export const BUILD_HOOK_AYAR_ANAHTARI = 'netlify_build_hook_url';
+
+export async function fetchBuildHookUrl(): Promise<string> {
+  const { data, error } = await supabase
+    .from('site_settings')
+    .select('value')
+    .eq('key', BUILD_HOOK_AYAR_ANAHTARI)
+    .maybeSingle();
+  if (error) throw error;
+  return (data?.value as string | undefined) ?? '';
+}
+
+export async function saveBuildHookUrl(url: string): Promise<void> {
+  const temiz = url.trim();
+  if (!temiz) {
+    const { error } = await supabase
+      .from('site_settings')
+      .delete()
+      .eq('key', BUILD_HOOK_AYAR_ANAHTARI);
+    if (error) throw error;
+    return;
+  }
+  const { error } = await supabase
+    .from('site_settings')
+    .upsert({ key: BUILD_HOOK_AYAR_ANAHTARI, value: temiz }, { onConflict: 'key' });
+  if (error) throw error;
+}
+
+export async function tetikleNetlifyBuild(hookUrl: string): Promise<void> {
+  if (!hookUrl.trim()) return;
+  const res = await fetch(hookUrl.trim(), { method: 'POST' });
+  if (!res.ok) throw new Error(`Netlify build hook ${res.status} döndürdü.`);
+}

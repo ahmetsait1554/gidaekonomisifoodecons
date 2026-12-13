@@ -3,12 +3,12 @@ import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, Plus, Pencil, Trash2, Eye, EyeOff, LogOut, Newspaper,
   Loader2, ImagePlus, BarChart3, Quote as QuoteIcon, Type, Check, X,
-  CalendarDays, AlertTriangle, Save, StickyNote, TrendingUp, Share2,
+  CalendarDays, AlertTriangle, Save, StickyNote, TrendingUp, Share2, Settings, RefreshCw,
 } from 'lucide-react';
 import {
   AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
 } from 'recharts';
-import { supabase, DbArticle, DbSupport, DbCriticalDate, DbMarketNote, DbMarketDipnot, GorselDogrulamaHatasi, fetchAllArticles, fetchSupports, fetchCriticalDates, fetchMarketNotes, addMarketNote, deleteMarketNote, fetchMarketDipnots, addMarketDipnot, deleteMarketDipnot, uploadNewsImage, fetchSocialLinks, saveSocialLinks, deleteSocialLink } from '@/lib/supabase';
+import { supabase, DbArticle, DbSupport, DbCriticalDate, DbMarketNote, DbMarketDipnot, GorselDogrulamaHatasi, fetchAllArticles, fetchSupports, fetchCriticalDates, fetchMarketNotes, addMarketNote, deleteMarketNote, fetchMarketDipnots, addMarketDipnot, deleteMarketDipnot, uploadNewsImage, fetchSocialLinks, saveSocialLinks, deleteSocialLink, fetchBuildHookUrl, saveBuildHookUrl, tetikleNetlifyBuild } from '@/lib/supabase';
 import { useAuth } from '@/lib/AuthContext';
 
 const bolumler = [
@@ -102,10 +102,21 @@ function Label({ children, className = '' }: { children: React.ReactNode; classN
   return <label className={`block text-xs font-semibold text-slate-600 mb-1.5 ${className}`}>{children}</label>;
 }
 
+// Yayın/udüşen değişiklik sonrası arka planda Netlify yeniden derlemesi tetikler;
+// hata panel akışını bozmaz.
+async function tetikleNetlifyBuildDenetimli() {
+  try {
+    const hookUrl = await fetchBuildHookUrl();
+    if (hookUrl) await tetikleNetlifyBuild(hookUrl);
+  } catch (e) {
+    console.warn('Netlify yeniden derleme tetiklenemedi:', e);
+  }
+}
+
 export default function EditorPanel() {
   const { user, profile, loading } = useAuth();
   const navigate = useNavigate();
-  const [sekme, setSekme] = useState<'haberler' | 'destekler' | 'tarihler' | 'notlar' | 'dipnot' | 'sosyal'>('haberler');
+  const [sekme, setSekme] = useState<'haberler' | 'destekler' | 'tarihler' | 'notlar' | 'dipnot' | 'sosyal' | 'ayarlar'>('haberler');
   const [haberler, setHaberler] = useState<DbArticle[]>([]);
   const [yukleniyor, setYukleniyor] = useState(true);
   const [hata, setHata] = useState<string | null>(null);
@@ -171,12 +182,14 @@ export default function EditorPanel() {
   const yayinla = async (a: DbArticle) => {
     await supabase.from('articles').update({ published: !a.published }).eq('id', a.id);
     yukle();
+    tetikleNetlifyBuildDenetimli();
   };
 
   const sil = async (a: DbArticle) => {
     if (!window.confirm(`"${a.title}" başlıklı haber kalıcı olarak silinecek. Onaylıyor musunuz?`)) return;
     await supabase.from('articles').delete().eq('id', a.id);
     yukle();
+    tetikleNetlifyBuildDenetimli();
   };
 
   const cikis = async () => {
@@ -234,6 +247,7 @@ export default function EditorPanel() {
               { k: 'notlar', label: 'Piyasalar Notları', icon: StickyNote },
               { k: 'dipnot', label: 'Kazananlar/Kaybedenler Dipnotu', icon: TrendingUp },
               { k: 'sosyal', label: 'Sosyal Medya Ayarları', icon: Share2 },
+              { k: 'ayarlar', label: 'Ayarlar', icon: Settings },
             ] as const).map((t) => (
               <button
                 key={t.k}
@@ -322,6 +336,7 @@ export default function EditorPanel() {
           {sekme === 'notlar' && <NotlarYonetim />}
           {sekme === 'dipnot' && <DipnotYonetim />}
           {sekme === 'sosyal' && <SosyalMedyaYonetim />}
+          {sekme === 'ayarlar' && <AyarlarYonetim />}
         </>
       )}
     </div>
@@ -412,6 +427,9 @@ function HaberForm({
       console.error('Haber kaydedilemedi:', error);
       setHata('Haber kaydedilemedi. Lütfen alanları kontrol edip tekrar deneyin.');
       return;
+    }
+    if (kayit.published) {
+      tetikleNetlifyBuildDenetimli();
     }
     onKaydet();
   };
@@ -1072,6 +1090,116 @@ function SosyalMedyaYonetim() {
           {kaydediliyor ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
           Kaydet
         </button>
+      </form>
+    </div>
+  );
+}
+
+function AyarlarYonetim() {
+  const [hookUrl, setHookUrl] = useState<string | null>(null);
+  const [kaydediliyor, setKaydediliyor] = useState(false);
+  const [tetikleniyor, setTetikleniyor] = useState(false);
+  const [mesaj, setMesaj] = useState<'ok' | 'tetik' | null>(null);
+  const [hata, setHata] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetchBuildHookUrl()
+      .then((url) => setHookUrl(url))
+      .catch(() => {
+        setHookUrl('');
+        setHata('Mevcut ayarlar yüklenemedi.');
+      });
+  }, []);
+
+  if (hookUrl === null) {
+    return (
+      <div className="flex justify-center py-12 text-slate-300">
+        <Loader2 className="h-6 w-6 animate-spin" />
+      </div>
+    );
+  }
+
+  const kaydet = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setKaydediliyor(true);
+    setHata(null);
+    setMesaj(null);
+    try {
+      await saveBuildHookUrl(hookUrl);
+      setMesaj('ok');
+    } catch {
+      setHata('Ayar kaydedilemedi. Lütfen tekrar deneyin.');
+    } finally {
+      setKaydediliyor(false);
+    }
+  };
+
+  const simdiTetikle = async () => {
+    setTetikleniyor(true);
+    setHata(null);
+    setMesaj(null);
+    try {
+      await tetikleNetlifyBuild(hookUrl);
+      setMesaj('tetik');
+    } catch {
+      setHata('Site yeniden derleme tetiklenemedi. Build Hook adresini kontrol edin.');
+    } finally {
+      setTetikleniyor(false);
+    }
+  };
+
+  return (
+    <div className="bg-white rounded-lg border border-[#E2E8F0] overflow-hidden">
+      <div className="flex items-center gap-2 px-5 py-4 border-b border-[#E2E8F0] bg-navy-900">
+        <Settings className="h-4 w-4 text-brand" />
+        <h2 className="text-sm font-bold uppercase tracking-wide text-white">Ayarlar</h2>
+      </div>
+      <form onSubmit={kaydet} className="p-5 space-y-4">
+        <p className="text-xs text-slate-500 leading-relaxed">
+          Yeni bir haber yayınlandığında veya güncellendiğinde site otomatik olarak yeniden derlenir
+          ve news-sitemap.xml güncellenir. Bunun için Netlify panelinizde bir Build Hook oluşturup
+          adresini buraya yapıştırın. Boş bırakırsanız otomatik yeniden derleme yapılmaz.
+        </p>
+        <div>
+          <Label>Netlify Build Hook URL</Label>
+          <input
+            value={hookUrl}
+            onChange={(e) => setHookUrl(e.target.value)}
+            placeholder="https://api.netlify.com/build_hooks/..."
+            className={inputCls()}
+            type="url"
+          />
+        </div>
+        {hata && <div className="rounded-md bg-red-50 border border-red-200 px-4 py-3 text-sm text-loss">{hata}</div>}
+        {mesaj === 'ok' && (
+          <div className="rounded-md bg-green-50 border border-green-200 px-4 py-3 text-sm text-gain flex items-center gap-2">
+            <Check className="h-4 w-4" /> Build Hook adresi kaydedildi.
+          </div>
+        )}
+        {mesaj === 'tetik' && (
+          <div className="rounded-md bg-green-50 border border-green-200 px-4 py-3 text-sm text-gain flex items-center gap-2">
+            <Check className="h-4 w-4" /> Yeniden derleme tetiklendi; birkaç dakika içinde tamamlanır.
+          </div>
+        )}
+        <div className="flex items-center gap-3">
+          <button
+            type="submit"
+            disabled={kaydediliyor}
+            className="flex items-center gap-2 rounded-md bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark disabled:opacity-60"
+          >
+            {kaydediliyor ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+            Kaydet
+          </button>
+          <button
+            type="button"
+            onClick={simdiTetikle}
+            disabled={tetikleniyor || !hookUrl.trim()}
+            className="flex items-center gap-2 rounded-md border border-[#E2E8F0] bg-white px-5 py-2.5 text-sm font-semibold text-slate-600 hover:border-brand hover:text-brand disabled:opacity-60"
+          >
+            {tetikleniyor ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+            Şimdi Yeniden Derle
+          </button>
+        </div>
       </form>
     </div>
   );
