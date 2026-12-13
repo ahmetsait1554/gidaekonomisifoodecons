@@ -3,19 +3,18 @@
   publish = "dist"
   functions = "netlify/functions"
 
-# Google News site haritası: dinamik serverless fonksiyona gider,
-# SPA catch-all yönlendirmesinden önce ve statik dosya varsa onu ezer.
+# Google News site haritası: derlemede dist/news-sitemap.xml FİZİKSEL olarak
+# üretilir ve doğrudan sunulur (force YOK — mevcut dosya her zaman kazanır).
+# Dosya bir nedenle eksikse yedek olarak serverless fonksiyona düşer;
+# fonksiyon da her koşulda geçerli XML döndürür. 404 ihtimali yoktur.
 [[redirects]]
   from = "/news-sitemap.xml"
   to = "/.netlify/functions/news-sitemap"
   status = 200
-  force = true
 
-# Ana site haritası derlemede üretilen statik dosya olarak sunulur
-# (public/sitemap.xml -> dist/sitemap.xml). force = false olduğu için
-# dosya varsa dosya sunulur.
-
-# SPA catch-all: diğer tüm yollar index.html'e gider
+# SPA catch-all: diğer tüm yollar index.html'e gider.
+# Yukarıdaki kural ve mevcut fiziksel dosyalar (.xml dahil) bu kuraldan ÖNCE
+# değerlendirildiği için asla ezilmez.
 [[redirects]]
   from = "/*"
   to = "/index.html"

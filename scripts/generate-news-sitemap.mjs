@@ -1,7 +1,13 @@
 /**
  * Derleme sırasında çalışır: son 48 saatte yayımlanan haberleri Google News
- * XML standartlarına uygun news tag'li site haritası olarak üretir
- * (public/news-sitemap.xml). Veritabanına ulaşılamazsa dosya üretilmez.
+ * XML standartlarına uygun news tag'li site haritası olarak üretir.
+ *
+ * Garanti: her koşulda — veritabanı boş, erişilemez veya hatalı olsa bile —
+ * geçerli bir <urlset> XML dosyası yazar. Böylece /news-sitemap.xml adresi
+ * asla 404 vermez. Derleme asla bu script yüzünden bozulmaz.
+ *
+ * Çıktı: public/news-sitemap.xml (vite build dist'e kopyalar) ve
+ * dist/news-sitemap.xml (dist mevcutsa doğrudan da güncellenir).
  */
 import { createClient } from '@supabase/supabase-js';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
@@ -56,36 +62,48 @@ async function sonHaberler() {
   }
 }
 
-const haberler = await sonHaberler();
+function xmlUret(haberler) {
+  const girdiler = haberler.map((h) => {
+    const yayin = h.published_at ?? h.created_at;
+    return [
+      '  <url>',
+      `    <loc>${SITE_URL}/#/haber-okuma/${h.id}</loc>`,
+      '    <news:news>',
+      '      <news:publication>',
+      '      <news:name>GıdaEkonomisi</news:name>',
+      '      <news:language>tr</news:language>',
+      '      </news:publication>',
+      '      <news:publication_date>',
+      `      ${new Date(yayin).toISOString()}`,
+      '      </news:publication_date>',
+      `      <news:title>${xmlKacis(h.title)}</news:title>`,
+      '      </news:news>',
+      '  </url>',
+    ].join('\n');
+  });
 
-const girdiler = haberler.map((h) => {
-  const yayin = h.published_at ?? h.created_at;
-  return [
-    '  <url>',
-    `    <loc>${SITE_URL}/#/haber-okuma/${h.id}</loc>`,
-    '    <news:news>',
-    '      <news:publication>',
-    `      <news:name>GıdaEkonomisi</news:name>`,
-    `      <news:language>tr</news:language>`,
-    '      </news:publication>',
-    '      <news:publication_date>',
-    `      ${new Date(yayin).toISOString()}`,
-    '      </news:publication_date>',
-    `      <news:title>${xmlKacis(h.title)}</news:title>`,
-    '      </news:news>',
-    '  </url>',
-  ].join('\n');
-});
-
-const xml = `<?xml version="1.0" encoding="UTF-8"?>
+  return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:news="http://www.google.com/schemas/sitemap-news/0.9">
 ${girdiler.join('\n')}
 </urlset>
 <!-- ${haberler.length} haber; üretim: ${new Date().toISOString()} -->`;
+}
 
-if (haberler.length > 0) {
+try {
+  const haberler = await sonHaberler();
+  const xml = xmlUret(haberler);
   writeFileSync(resolve(kok, 'public/news-sitemap.xml'), xml, 'utf-8');
-  console.log(`news-sitemap.xml üretildi: ${haberler.length} haber (son 48 saat).`);
-} else {
-  console.log('news-sitemap: son 48 saatte yayımlanan haber yok, dosya üretilmedi.');
+  const distYolu = resolve(kok, 'dist/news-sitemap.xml');
+  if (existsSync(resolve(kok, 'dist'))) {
+    writeFileSync(distYolu, xml, 'utf-8');
+  }
+  console.log(`news-sitemap.xml yazıldı: ${haberler.length} haber (son 48 saat).`);
+} catch (hata) {
+  // Derleme asla bu script yüzünden bozulmasın; boş geçerli XML yaz.
+  console.warn('news-sitemap: beklenmeyen hata, boş XML yazılıyor —', hata?.message);
+  writeFileSync(
+    resolve(kok, 'public/news-sitemap.xml'),
+    `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:news="http://www.google.com/schemas/sitemap-news/0.9">\n</urlset>\n`,
+    'utf-8',
+  );
 }
