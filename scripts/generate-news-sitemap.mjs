@@ -82,9 +82,15 @@ function xmlUret(haberler) {
     ].join('\n');
   });
 
+  // Son 48 saatte haber yoksa tek girdili geçerli XML üret; boş <urlset>
+  // Search Console'da "Eksik XML etiketi: url" uyarısı veriyor.
+  const govde = girdiler.length > 0
+    ? girdiler.join('\n')
+    : '  <url>\n    <loc>https://gidaekonomisi.com</loc>\n  </url>';
+
   return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:news="http://www.google.com/schemas/sitemap-news/0.9">
-${girdiler.join('\n')}
+${govde}
 </urlset>
 <!-- ${haberler.length} haber; üretim: ${new Date().toISOString()} -->`;
 }
@@ -100,10 +106,10 @@ try {
   console.log(`news-sitemap.xml yazıldı: ${haberler.length} haber (son 48 saat).`);
 } catch (hata) {
   // Derleme asla bu script yüzünden bozulmasın; boş geçerli XML yaz.
-  console.warn('news-sitemap: beklenmeyen hata, boş XML yazılıyor —', hata?.message);
+  console.warn('news-sitemap: beklenmeyen hata, tek girdili geçerli XML yazılıyor —', hata?.message);
   writeFileSync(
     resolve(kok, 'public/news-sitemap.xml'),
-    `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:news="http://www.google.com/schemas/sitemap-news/0.9">\n</urlset>\n`,
+    `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:news="http://www.google.com/schemas/sitemap-news/0.9">\n  <url>\n    <loc>https://gidaekonomisi.com</loc>\n  </url>\n</urlset>\n`,
     'utf-8',
   );
 }

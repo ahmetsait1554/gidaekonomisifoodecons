@@ -16,6 +16,13 @@ const jsonLdKacis = (metin) =>
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&apos;');
 
+const BOS_XML = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:news="http://www.google.com/schemas/sitemap-news/0.9">
+  <url>
+    <loc>${SITE_URL}</loc>
+  </url>
+</urlset>`;
+
 export const handler = async () => {
   const headers = {
     'Content-Type': 'application/xml; charset=utf-8',
@@ -28,13 +35,7 @@ export const handler = async () => {
     const anahtar = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
 
     if (!url || !anahtar) {
-      return {
-        statusCode: 200,
-        headers,
-        body: `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:news="http://www.google.com/schemas/sitemap-news/0.9">
-</urlset>`,
-      };
+      return { statusCode: 200, headers, body: BOS_XML };
     }
 
     const supabase = createClient(url, anahtar);
@@ -72,20 +73,16 @@ export const handler = async () => {
       ].join('\n');
     });
 
-    const body = `<?xml version="1.0" encoding="UTF-8"?>
+    const body = girdiler.length > 0
+      ? `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:news="http://www.google.com/schemas/sitemap-news/0.9">
 ${girdiler.join('\n')}
-</urlset>`;
+</urlset>`
+      : BOS_XML;
 
     return { statusCode: 200, headers, body };
   } catch (hata) {
     console.error('news-sitemap hatası:', hata.message);
-    return {
-      statusCode: 200,
-      headers,
-      body: `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:news="http://www.google.com/schemas/sitemap-news/0.9">
-</urlset>`,
-    };
+    return { statusCode: 200, headers, body: BOS_XML };
   }
 };
