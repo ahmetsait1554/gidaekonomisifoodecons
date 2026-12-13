@@ -24,7 +24,7 @@
 - Comments: logged-in users see trash icon on own comments; guests none; editors can delete any.
 - Navbar: logo, section links, search box only. Editor access exclusively in footer: clock-icon "Editör Paneli" link under copyright; sign-out inside panel.
 - Footer social icons (Twitter/X, LinkedIn, Instagram, YouTube) render dynamically from DB — only non-empty links appear; open in new tab.
-- Kurumsal hub page ("Biz Kimiz", "Misyon/Vizyon" + selection cards); sub-pages: `/kurumsal/sikca-sorulan-sorular`, `/kurumsal/yayin-ilkeleri`, `/kurumsal/kullanim-kosullari` (seven clauses). Shared page-title component for list-style pages.
+- Kurumsal hub page ("Biz Kimiz", "Misyon/Vizyon" + selection cards); sub-pages: `/kurumsal/sikca-sorulan-sorular`, `/kurumsal/yayin-ilkeleri`, `/kurumsal/kullanim-kosullari`. Shared page-title component for list-style pages.
 
 ## Decisions, constraints & rationale
 
@@ -38,9 +38,12 @@
 - Pre-launch security fix: hardcoded editor credentials removed.
 - Newsletter: `reply_to: gidaekomisi@kladogram.com`; automated on first `published` transition via DB trigger → edge function; duplicate prevention via record table; secret-key auth via locked settings table; `pg_net` enabled; select must include `published` explicitly (RLS column scoping gotcha). `published_at` only set on first publish transition — legacy articles have NULL; fallbacks to `created_at`.
 - Turkish route naming (user requirement): `/anasayfa`, `/haber-okuma/:id`, `/sektor-haberleri`, `/piyasa-verileri`, kurumsal sub-pages. Legacy `/haber/...` redirects to `/haber-okuma/...`.
-- SEO / Google News compliance (user request):
+- SEO / Google News compliance:
   - Dynamic `NewsArticle` JSON-LD on every news detail page: headline, description, cover image, datePublished/dateModified (ISO 8601), author, publisher "GıdaEkonomisi" with logo.
-  - **News sitemap served by Netlify serverless function** (`netlify/functions/news-sitemap.js`): queries DB for articles published in last 48h, returns Google News XML with `Content-Type: application/xml`; 5-min cache; returns valid empty XML on DB failure. Routing rule `/news-sitemap.xml` → function with `status = 200, force = true` in both `netlify.toml` and `public/_redirects` so SPA catch-all can't override (GSC "Getirilemedi" fix — SPA redirect previously returned HTML). Supersedes earlier build-time generator.
+  - **Canonical tags sitewide (GSC "duplicate without canonical" fix):** every route emits `<link rel="canonical">` with its own full URL, including news detail pages (per-article URL), section pages, and all kurumsal sub-pages.
+  - **Per-page unique `<title>` and `<meta name="description">`:** generated on every page load via an SEO hook; news detail pages derive title/description from the article itself. Open Graph tags updated with same values.
+  - **`/anasayfa` → `/` duplicate-home fix:** SPA-level permanent redirect to root; navbar "Ana Sayfa" link already points to root. Chose client-side redirect (not server 301) due to hash-based routing; noted to user that a Netlify `_redirects` 301 rule is optional. Canonicals are the primary fix for crawlers.
+  - **News sitemap served by Netlify serverless function** (`netlify/functions/news-sitemap.js`): queries DB for articles published in last 48h, returns Google News XML with `Content-Type: application/xml`; 5-min cache; valid empty XML on DB failure. Routing rule `/news-sitemap.xml` → function with `status = 200, force = true` in both `netlify.toml` and `public/_redirects` so SPA catch-all can't override (GSC "Getirilemedi" fix). Supersedes earlier build-time generator.
   - Editorial transparency pages in footer under "Kurumsal": Künye (publisher info, editorial team, ethics), İletişim (email, response-time, correction guide), Yayın İlkeleri, Kullanım Koşulları, S.S.S.; included in main sitemap.
 - Main sitemap: build-time generation querying DB (11 static + published articles with lastmod), correct XML content-type; live at `https://gidaekonomisi.com/sitemap.xml`.
 
@@ -49,12 +52,13 @@
 - No admin UI for editor role assignment (manual DB step).
 - Editor password rotation: in-panel password change offered but not confirmed.
 - Sample content retained as fallback (home, Sustainability climate box); removal TBD.
-- No SEO beyond sitemaps + JSON-LD (no meta strategy, pagination, or search strategy yet).
+- SEO beyond sitemaps + JSON-LD + canonicals: no meta strategy for pagination, search, or hreflang yet.
 - Chart rendering approach not finalized; currently custom from label-value data.
 - Winner/loser price data may still be static; only footnote is DB-driven.
 - Newsletter sender/from address not specified; no test-mode/dry-run.
-- Sitemaps are dynamic (function) or build-time (main sitemap) — main sitemap still needs rebuild/redeploy after publishing; news sitemap empty until a fresh article is published.
+- Main sitemap still build-time — needs rebuild/redeploy after publishing; news sitemap empty until a fresh article is published.
 - Netlify env vars `SUPABASE_URL` / `SUPABASE_ANON_KEY` must be set in Netlify dashboard for the function to query DB (missing → empty sitemap, no error).
 - Old `/haber/...` route kept for compatibility; eventual removal TBD.
 - Social link URLs unvalidated; all four platforms currently empty pending editor input.
 - Künye/İletişim page content is placeholder-quality publisher info; may need editor-supplied details.
+- Server-side 301 for `/anasayfa` in `_redirects` not added (client-side redirect used due to hash routing); revisit if crawler treatment proves insufficient.
