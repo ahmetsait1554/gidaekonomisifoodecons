@@ -13,6 +13,7 @@ import {
   deleteComment, incrementView, bolumAdi, fetchPublished, fetchMarketNotes,
 } from '@/lib/supabase';
 import { useAuth } from '@/lib/AuthContext';
+import { useSeo } from '@/lib/useSeo';
 
 const SITE_ADI = 'GıdaEkonomisi';
 const SITE_URL = 'https://gidaekonomisi.com';
@@ -192,6 +193,12 @@ function HaberIcerik({
 
   const buyuk = a.font_size === 'buyuk';
   const paragrafBoyutu = buyuk ? 'text-[17px]' : 'text-[15px]';
+
+  useSeo({
+    baslik: `${a.title} | GıdaEkonomisi`,
+    aciklama: (a.lede || a.title).slice(0, 155),
+    yol: `/haber-okuma/${a.id}`,
+  });
 
   return (
     <div className="page-enter bg-[#F4F6F9]">
