@@ -254,6 +254,43 @@ export async function uploadNewsImage(file: File): Promise<string> {
   return supabase.storage.from('news-images').getPublicUrl(path).data.publicUrl;
 }
 
+export interface DbSocialLink {
+  platform: 'twitter' | 'linkedin' | 'instagram' | 'youtube';
+  url: string;
+}
+
+export async function fetchSocialLinks(): Promise<Record<DbSocialLink['platform'], string>> {
+  const { data, error } = await supabase.from('social_links').select('platform, url');
+  if (error) throw error;
+  const links: Record<DbSocialLink['platform'], string> = {
+    twitter: '',
+    linkedin: '',
+    instagram: '',
+    youtube: '',
+  };
+  for (const row of (data ?? []) as DbSocialLink[]) {
+    if (row.platform in links) links[row.platform] = row.url;
+  }
+  return links;
+}
+
+export async function saveSocialLinks(
+  links: Record<DbSocialLink['platform'], string>,
+): Promise<void> {
+  const satirlar = (Object.entries(links) as [DbSocialLink['platform'], string][])
+    .filter(([, url]) => url.trim())
+    .map(([platform, url]) => ({ platform, url: url.trim() }));
+  const { error } = await supabase
+    .from('social_links')
+    .upsert(satirlar, { onConflict: 'platform' });
+  if (error) throw error;
+}
+
+export async function deleteSocialLink(platform: DbSocialLink['platform']): Promise<void> {
+  const { error } = await supabase.from('social_links').delete().eq('platform', platform);
+  if (error) throw error;
+}
+
 export async function subscribeNewsletter(email: string, name: string): Promise<string> {
   const { data, error } = await supabase.functions.invoke('newsletter-subscribe', {
     body: { email, name },

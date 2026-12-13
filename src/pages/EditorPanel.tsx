@@ -3,12 +3,12 @@ import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, Plus, Pencil, Trash2, Eye, EyeOff, LogOut, Newspaper,
   Loader2, ImagePlus, BarChart3, Quote as QuoteIcon, Type, Check, X,
-  CalendarDays, AlertTriangle, Save, StickyNote, TrendingUp,
+  CalendarDays, AlertTriangle, Save, StickyNote, TrendingUp, Share2,
 } from 'lucide-react';
 import {
   AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
 } from 'recharts';
-import { supabase, DbArticle, DbSupport, DbCriticalDate, DbMarketNote, DbMarketDipnot, GorselDogrulamaHatasi, fetchAllArticles, fetchSupports, fetchCriticalDates, fetchMarketNotes, addMarketNote, deleteMarketNote, fetchMarketDipnots, addMarketDipnot, deleteMarketDipnot, uploadNewsImage } from '@/lib/supabase';
+import { supabase, DbArticle, DbSupport, DbCriticalDate, DbMarketNote, DbMarketDipnot, GorselDogrulamaHatasi, fetchAllArticles, fetchSupports, fetchCriticalDates, fetchMarketNotes, addMarketNote, deleteMarketNote, fetchMarketDipnots, addMarketDipnot, deleteMarketDipnot, uploadNewsImage, fetchSocialLinks, saveSocialLinks, deleteSocialLink } from '@/lib/supabase';
 import { useAuth } from '@/lib/AuthContext';
 
 const bolumler = [
@@ -105,7 +105,7 @@ function Label({ children, className = '' }: { children: React.ReactNode; classN
 export default function EditorPanel() {
   const { user, profile, loading } = useAuth();
   const navigate = useNavigate();
-  const [sekme, setSekme] = useState<'haberler' | 'destekler' | 'tarihler' | 'notlar' | 'dipnot'>('haberler');
+  const [sekme, setSekme] = useState<'haberler' | 'destekler' | 'tarihler' | 'notlar' | 'dipnot' | 'sosyal'>('haberler');
   const [haberler, setHaberler] = useState<DbArticle[]>([]);
   const [yukleniyor, setYukleniyor] = useState(true);
   const [hata, setHata] = useState<string | null>(null);
@@ -233,6 +233,7 @@ export default function EditorPanel() {
               { k: 'tarihler', label: 'Kritik Tarihler', icon: AlertTriangle },
               { k: 'notlar', label: 'Piyasalar Notları', icon: StickyNote },
               { k: 'dipnot', label: 'Kazananlar/Kaybedenler Dipnotu', icon: TrendingUp },
+              { k: 'sosyal', label: 'Sosyal Medya Ayarları', icon: Share2 },
             ] as const).map((t) => (
               <button
                 key={t.k}
@@ -320,6 +321,7 @@ export default function EditorPanel() {
           {sekme === 'tarihler' && <TarihlerYonetim />}
           {sekme === 'notlar' && <NotlarYonetim />}
           {sekme === 'dipnot' && <DipnotYonetim />}
+          {sekme === 'sosyal' && <SosyalMedyaYonetim />}
         </>
       )}
     </div>
@@ -977,6 +979,100 @@ function DipnotYonetim() {
           </ul>
         )}
       </div>
+    </div>
+  );
+}
+
+interface SosyalMedyaFormu {
+  twitter: string;
+  linkedin: string;
+  instagram: string;
+  youtube: string;
+}
+
+function SosyalMedyaYonetim() {
+  const [form, setForm] = useState<SosyalMedyaFormu | null>(null);
+  const [kaydediliyor, setKaydediliyor] = useState(false);
+  const [mesaj, setMesaj] = useState<'ok' | null>(null);
+  const [hata, setHata] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetchSocialLinks()
+      .then((links) => setForm(links))
+      .catch(() => {
+        setForm({ twitter: '', linkedin: '', instagram: '', youtube: '' });
+        setHata('Mevcut sosyal medya linkleri yüklenemedi.');
+      });
+  }, []);
+
+  if (!form) {
+    return (
+      <div className="flex justify-center py-12 text-slate-300">
+        <Loader2 className="h-6 w-6 animate-spin" />
+      </div>
+    );
+  }
+
+  const kaydet = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setKaydediliyor(true);
+    setHata(null);
+    setMesaj(null);
+    try {
+      await saveSocialLinks(form);
+      setMesaj('ok');
+    } catch {
+      setHata('Linkler kaydedilemedi. Lütfen tekrar deneyin.');
+    } finally {
+      setKaydediliyor(false);
+    }
+  };
+
+  const ALANLAR: { platform: keyof SosyalMedyaFormu; etiket: string; yerTutucu: string }[] = [
+    { platform: 'twitter', etiket: 'Twitter (X)', yerTutucu: 'https://x.com/kullaniciadi' },
+    { platform: 'linkedin', etiket: 'LinkedIn', yerTutucu: 'https://www.linkedin.com/company/kullaniciadi' },
+    { platform: 'instagram', etiket: 'Instagram', yerTutucu: 'https://www.instagram.com/kullaniciadi' },
+    { platform: 'youtube', etiket: 'YouTube', yerTutucu: 'https://www.youtube.com/@kullaniciadi' },
+  ];
+
+  return (
+    <div className="bg-white rounded-lg border border-[#E2E8F0] overflow-hidden">
+      <div className="flex items-center gap-2 px-5 py-4 border-b border-[#E2E8F0] bg-navy-900">
+        <Share2 className="h-4 w-4 text-brand" />
+        <h2 className="text-sm font-bold uppercase tracking-wide text-white">Sosyal Medya Ayarları</h2>
+      </div>
+      <form onSubmit={kaydet} className="p-5 space-y-4">
+        <p className="text-xs text-slate-500 leading-relaxed">
+          Footer (alt bilgi) bölümündeki sosyal medya ikonları bu linklere bağlanır.
+          Boş bıraktığınız platformun ikonu sitede görünmez; link girdiğiniz anda otomatik olarak görünür.
+        </p>
+        {ALANLAR.map((a) => (
+          <div key={a.platform}>
+            <Label>{a.etiket}</Label>
+            <input
+              value={form[a.platform]}
+              onChange={(e) => setForm({ ...form, [a.platform]: e.target.value })}
+              placeholder={a.yerTutucu}
+              className={inputCls()}
+              type="url"
+            />
+          </div>
+        ))}
+        {hata && <div className="rounded-md bg-red-50 border border-red-200 px-4 py-3 text-sm text-loss">{hata}</div>}
+        {mesaj && (
+          <div className="rounded-md bg-green-50 border border-green-200 px-4 py-3 text-sm text-gain flex items-center gap-2">
+            <Check className="h-4 w-4" /> Sosyal medya linkleri kaydedildi.
+          </div>
+        )}
+        <button
+          type="submit"
+          disabled={kaydediliyor}
+          className="flex items-center gap-2 rounded-md bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark disabled:opacity-60"
+        >
+          {kaydediliyor ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+          Kaydet
+        </button>
+      </form>
     </div>
   );
 }

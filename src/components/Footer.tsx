@@ -1,8 +1,24 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Mail, Twitter, Linkedin, Youtube, PenSquare } from 'lucide-react';
+import { Mail, Twitter, Linkedin, Youtube, Instagram, PenSquare, Loader2 } from 'lucide-react';
 import NewsletterForm from '@/components/NewsletterForm';
+import { fetchSocialLinks } from '@/lib/supabase';
 
 export default function Footer() {
+  const [linkler, setLinkler] = useState<Record<string, string> | null>(null);
+
+  useEffect(() => {
+    fetchSocialLinks()
+      .then(setLinkler)
+      .catch(() => setLinkler({}));
+  }, []);
+
+  const sosyal: { key: string; url: string; Icon: typeof Twitter; ad: string }[] = [
+    { key: 'twitter', url: linkler?.twitter ?? '', Icon: Twitter, ad: 'Twitter (X)' },
+    { key: 'linkedin', url: linkler?.linkedin ?? '', Icon: Linkedin, ad: 'LinkedIn' },
+    { key: 'instagram', url: linkler?.instagram ?? '', Icon: Instagram, ad: 'Instagram' },
+    { key: 'youtube', url: linkler?.youtube ?? '', Icon: Youtube, ad: 'YouTube' },
+  ].filter((s) => s.url.trim());
   return (
     <footer className="bg-navy-900 text-slate-300 mt-12">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 py-12">
@@ -21,15 +37,25 @@ export default function Footer() {
               sunan bağımsız haber ve analiz platformu. V1.8.0
             </p>
             <div className="flex gap-3 mt-5">
-              {[Twitter, Linkedin, Youtube].map((Icon, i) => (
-                <a
-                  key={i}
-                  href="#"
-                  className="flex h-9 w-9 items-center justify-center rounded-md bg-white/10 hover:bg-brand transition-colors"
-                >
-                  <Icon className="h-4 w-4" />
-                </a>
-              ))}
+              {linkler === null ? (
+                <Loader2 className="h-5 w-5 animate-spin text-slate-500" />
+              ) : sosyal.length === 0 ? (
+                <p className="text-xs text-slate-500">Henüz sosyal medya hesabımız eklenmedi.</p>
+              ) : (
+                sosyal.map(({ key, url, Icon, ad }) => (
+                  <a
+                    key={key}
+                    href={url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={ad}
+                    title={ad}
+                    className="flex h-9 w-9 items-center justify-center rounded-md bg-white/10 hover:bg-brand transition-colors"
+                  >
+                    <Icon className="h-4 w-4" />
+                  </a>
+                ))
+              )}
             </div>
           </div>
           <div>
