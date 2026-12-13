@@ -16,6 +16,9 @@ import {
   type BorsaKayit, type BorsaVeri, type BorsaTickerOge,
 } from '@/lib/borsa';
 import { pct, fmtTr } from '@/lib/format';
+import { useSeo } from '@/lib/useSeo';
+
+const SITE_URL = 'https://gidaekonomisi.com';
 
 const tablar = [
   { label: 'Gıda Emtiaları', icon: Sparkles },
@@ -48,6 +51,56 @@ interface EmtiaSatiri {
   spark: number[];
 }
 
+interface JsonLdRecord {
+  [key: string]: unknown;
+}
+
+function piyasaDatasetJsonLd(satirlar: EmtiaSatiri[], karsilastirmaTarihi?: string): JsonLdRecord {
+  const variableMeasured = satirlar.map(({ oge }) => ({
+    '@type': 'PropertyValue',
+    name: oge.ad,
+    value: oge.fiyat,
+    unitText: oge.birim,
+  }));
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'Dataset',
+    name: 'GıdaEkonomisi Piyasa Verileri — Gıda ve Tarım Emtia Fiyatları',
+    description:
+      'Türkiye tarım borsalarından derlenen canlı gıda emtia fiyatları: buğday, arpa, mısır, soya, süt, şeker, ayçiçeği, dana ve kuzu karkas fiyatları, günlük değişim oranları ve en çok yükselen/düşen ürünler.',
+    url: `${SITE_URL}/#/piyasa-verileri`,
+    keywords: ['gıda emtiaları', 'tarım borsası', 'emtia fiyatları', 'piyasa verileri', 'tarımsal fiyatlar'],
+    creator: {
+      '@type': 'NewsMediaOrganization',
+      name: 'GıdaEkonomisi',
+      url: SITE_URL,
+      logo: { '@type': 'ImageObject', url: `${SITE_URL}/favicon.png` },
+    },
+    isAccessibleForFree: true,
+    ...(karsilastirmaTarihi ? { temporalCoverage: karsilastirmaTarihi } : {}),
+    variableMeasured,
+  };
+}
+
+function piyasaWebPageJsonLd(): JsonLdRecord {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'WebPage',
+    name: 'Piyasa Verileri',
+    description: 'Küresel gıda emtialarının anlık fiyatları, değişim oranları ve işlem hacimleri.',
+    url: `${SITE_URL}/#/piyasa-verileri`,
+    isPartOf: {
+      '@type': 'WebSite',
+      name: 'GıdaEkonomisi',
+      url: SITE_URL,
+    },
+  };
+}
+
+function JsonLd({ veri }: { veri: JsonLdRecord }) {
+  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(veri) }} />;
+}
+
 export default function MarketData() {
   const [aktifTab, setAktifTab] = useState(0);
   const [bolge, setBolge] = useState('Küresel');
@@ -56,6 +109,12 @@ export default function MarketData() {
   const [kazananlar, setKazananlar] = useState<BorsaKayit[]>([]);
   const [kaybedenler, setKaybedenler] = useState<BorsaKayit[]>([]);
   const [dipnotlar, setDipnotlar] = useState<DbMarketDipnot[]>([]);
+
+  useSeo({
+    baslik: 'Piyasa Verileri | GıdaEkonomisi',
+    aciklama: 'Küresel gıda emtialarının anlık fiyatları, değişim oranları ve işlem hacimleri — canlı tarım borsası verileri.',
+    yol: '/piyasa-verileri',
+  });
 
   useEffect(() => {
     let gecerli = true;
@@ -109,6 +168,11 @@ export default function MarketData() {
   }, []);
 
   return (
+    <>
+      <JsonLd veri={piyasaWebPageJsonLd()} />
+      {emtiaSatirlari.length > 0 && (
+        <JsonLd veri={piyasaDatasetJsonLd(emtiaSatirlari, veri?.karsilastirmaTarihi ?? undefined)} />
+      )}
     <div className="page-enter mx-auto max-w-7xl px-4 sm:px-6 py-8">
       <div className="grid gap-8 xl:grid-cols-12">
         <div className="xl:col-span-9">
@@ -326,5 +390,6 @@ export default function MarketData() {
         </div>
       </div>
     </div>
+    </>
   );
 }
