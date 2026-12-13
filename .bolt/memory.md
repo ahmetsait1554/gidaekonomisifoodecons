@@ -35,14 +35,14 @@
 - Social links: `social_links` table, public read / editor-only write; managed via "Sosyal Medya Ayarları" tab with "Kaydet" confirmation.
 - Winner/loser list DB-driven via editor footnote system (max 300 chars, newest active); price data may still be static.
 - Editor entry point deliberately footer-only (user requirement); navbar auth buttons removed.
-- Pre-launch security fix: hardcoded editor credentials removed.
+- Pre-launch security fix: hardcoded editor credentials removed; auth uses secure storage.
 - Newsletter: `reply_to: gidaekomisi@kladogram.com`; automated on first `published` transition via DB trigger → edge function; duplicate prevention via record table; secret-key auth via locked settings table; `pg_net` enabled; select must include `published` explicitly (RLS column scoping gotcha). `published_at` only set on first publish transition — legacy articles have NULL; fallbacks to `created_at`.
 - Turkish route naming (user requirement): `/anasayfa`, `/haber-okuma/:id`, `/sektor-haberleri`, `/piyasa-verileri`, kurumsal sub-pages. Legacy `/haber/...` redirects to `/haber-okuma/...`.
 - SEO / Google News compliance:
   - Dynamic `NewsArticle` JSON-LD on every news detail page; per-page unique `<title>`/description via SEO hook; OG tags updated; canonical tags sitewide including per-article URLs.
-  - `/anasayfa` → `/` client-side permanent redirect (hash-based routing made server 301 awkward; optional Netlify `_redirects` 301 noted to user).
-  - **News sitemap (dual mechanism, hardened after site 404):** build-time Node script integrated into build pipeline queries DB for articles published in last 48h and physically writes valid Google News XML to both `dist/news-sitemap.xml` and `public/news-sitemap.xml` — always writes, even on empty DB or DB failure (valid empty `<urlset>`), so the URL can never 404. `netlify/functions/news-sitemap.js` serves `/news-sitemap.xml` as fallback (5-min cache, 5-min cache; valid empty XML on DB failure). `force = true` removed from the routing rule in `netlify.toml`/`public/_redirects` so a physical file wins and the function only serves if the file is missing; SPA catch-all can't override XML files.
-  - Root-domain 404 likely caused by failed Netlify builds; user asked to verify next deploy succeeds.
+  - `/anasayfa` → `/` client-side permanent redirect (optional Netlify `_redirects` 301 noted to user).
+  - **News sitemap (dual mechanism, hardened):** build-time Node script in the build pipeline queries DB for articles published in last 48h and writes valid Google News XML to both `dist/news-sitemap.xml` and `public/news-sitemap.xml` — always writes, even on empty DB or DB failure, so the URL never 404s. `netlify/functions/news-sitemap.js` serves `/news-sitemap.xml` as fallback (5-min cache). `force = true` removed from routing rules so a physical file wins and the function only serves if the file is missing.
+  - **Empty-sitemap fix (Search Console "Eksik XML etiketi: url"):** when no articles in the last 48h, both the build script and the fallback function now emit a single placeholder `<url><loc>https://gidaekonomisi.com</loc></url>` (homepage) so Search Console validates as "Başarılı" instead of warning; all fallback paths (missing DB env, no articles, DB error) include it. Build verified.
   - Editorial transparency pages in footer under "Kurumsal": Künye, İletişim, Yayın İlkeleri, Kullanım Koşulları, S.S.S.; included in main sitemap.
 - Main sitemap: build-time generation querying DB (11 static + published articles with lastmod); still build-time — needs rebuild/redeploy after publishing.
 
@@ -55,8 +55,8 @@
 - Chart rendering approach not finalized; currently custom from label-value data.
 - Winner/loser price data may still be static; only footnote is DB-driven.
 - Newsletter sender/from address not specified; no test-mode/dry-run.
-- Main sitemap needs rebuild after publishing; news sitemap empty until a fresh article is published.
-- Netlify env vars `SUPABASE_URL` / `SUPABASE_ANON_KEY` must be set for the sitemap function to query DB (missing → empty sitemap, no error).
+- Main sitemap needs rebuild after publishing; news sitemap shows homepage placeholder until a fresh article is published.
+- Netlify env vars `SUPABASE_URL` / `SUPABASE_ANON_KEY` must be set for the sitemap function to query DB (missing → placeholder sitemap, no error).
 - Root-domain 404: awaiting user confirmation that next Netlify deploy succeeds; if build fails, underlying cause unknown.
 - Old `/haber/...` route kept for compatibility; eventual removal TBD.
 - Social link URLs unvalidated; all four platforms currently empty pending editor input.
