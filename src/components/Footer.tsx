@@ -34,7 +34,7 @@ export default function Footer() {
             </Link>
             <p className="text-sm leading-relaxed max-w-md text-slate-400">
               Küresel gıda ekonomisi, tarım piyasaları ve emtia verilerini kurumsal bir bakışla
-              sunan bağımsız haber ve analiz platformu. V1.9.1
+              sunan bağımsız haber ve analiz platformu. v1.9.1
             </p>
             <div className="flex gap-3 mt-5">
               {linkler === null ? (
