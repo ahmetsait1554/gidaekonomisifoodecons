@@ -263,6 +263,7 @@ interface TickerEslesme {
   ad: string;
   kelimeler: string[];
   haric?: string[];
+  birimOverride?: string;
 }
 
 const TICKER_ESLESME: TickerEslesme[] = [
@@ -270,17 +271,23 @@ const TICKER_ESLESME: TickerEslesme[] = [
   { anahtar: 'arpa', ad: 'Arpa', kelimeler: ['arpa'], haric: ['grup', 'derece'] },
   { anahtar: 'misir', ad: 'Mısır', kelimeler: ['mısır'], haric: ['slajı', 'taze', 'cbot', 'özü'] },
   { anahtar: 'soya', ad: 'Soya', kelimeler: ['soya', 'fasulyesi'], haric: ['cbot', 'yağı'] },
-  { anahtar: 'sut', ad: 'Süt', kelimeler: ['süt'], haric: ['kuzusu'] },
+  { anahtar: 'sut', ad: 'Süt', kelimeler: ['süt'], haric: ['kuzusu', 'dana', 'kuzu'], birimOverride: 'TL/lt' },
   { anahtar: 'seker', ad: 'Şeker', kelimeler: ['şeker'], haric: ['pancar'] },
   { anahtar: 'aycicegi', ad: 'Ayçiçeği', kelimeler: ['ayçiçeği'], haric: ['yağı', 'çiğit'] },
   { anahtar: 'dana-karkas', ad: 'Dana Karkas', kelimeler: ['dana', 'karkas'] },
-  { anahtar: 'kuzu-karkas', ad: 'Kuzu Karkas', kelimeler: ['kuzu'], haric: ['canlı', 'damızlık', 'et', 'sütsüz'] },
+  { anahtar: 'kuzu-karkas', ad: 'Kuzu Karkas', kelimeler: ['kuzu'], haric: ['canlı', 'damızlık', 'et', 'sütsüz', 'süt'] },
 ];
 
 export function borsaTickerVerisi(kayitlar: BorsaKayit[]): BorsaTickerOge[] {
   const ogeler: BorsaTickerOge[] = [];
   for (const es of TICKER_ESLESME) {
     const adaylar = kayitlar.filter((k) => {
+      // Ticker yalnızca TL/kilo bazlı gerçek borsa kapanışlarını gösterir;
+      // adet/ton başı canlı hayvan kayıtları ve dolar bazlı vadeli işlemler hariçtir.
+      if (k.birim !== 'TL/kg' && k.birim !== 'TL/ton') return false;
+      if (es.anahtar === 'bugday' || es.anahtar === 'arpa' || es.anahtar === 'misir') {
+        if (k.birim !== 'TL/kg') return false;
+      }
       const ad = k.urunAdi.toLocaleLowerCase('tr');
       if (!es.kelimeler.every((w) => ad.includes(w))) return false;
       if (es.haric?.some((w) => ad.includes(w))) return false;
@@ -294,13 +301,15 @@ export function borsaTickerVerisi(kayitlar: BorsaKayit[]): BorsaTickerOge[] {
       return (b.islemSayisi ?? 0) - (a.islemSayisi ?? 0);
     });
     const secilen = adaylar[0];
-    const fiyat = secilen.ortalama ?? secilen.enYuksek ?? secilen.enDusuk;
+    const fiyat = secilen.ortalama ?? (secilen.enDusuk != null && secilen.enYuksek != null
+      ? (secilen.enDusuk + secilen.enYuksek) / 2
+      : secilen.enYuksek ?? secilen.enDusuk);
     if (fiyat == null) continue;
     ogeler.push({
       anahtar: es.anahtar,
       ad: es.ad,
       fiyat,
-      birim: secilen.birim,
+      birim: es.birimOverride ?? secilen.birim,
       il: secilen.il,
       degisim: secilen.degisimYuzde,
     });

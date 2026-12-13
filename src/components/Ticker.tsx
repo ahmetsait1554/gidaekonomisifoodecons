@@ -35,13 +35,13 @@ export default function Ticker() {
   return (
     <div className="bg-navy-900 border-y border-navy-700 overflow-hidden">
       <div className="flex items-center">
-        <span className="shrink-0 bg-brand text-white text-[11px] font-bold uppercase tracking-wider px-4 py-2.5">
+        <span className="relative z-10 shrink-0 bg-brand text-white text-[11px] font-bold uppercase tracking-wider px-4 py-2.5">
           Piyasa
         </span>
-        <div className="relative flex-1 overflow-hidden">
-          <div className="flex whitespace-nowrap animate-ticker py-2.5">
+        <div className="relative flex-1 overflow-hidden ticker-kenar">
+          <div className="flex w-max whitespace-nowrap animate-ticker py-2.5">
             {items.map((m, i) => (
-              <span key={`${m.ad}-${i}`} className="inline-flex items-center gap-2 px-5 text-[13px]">
+              <span key={`${m.ad}-${i}`} className="inline-flex shrink-0 items-center gap-2 px-5 text-[13px]">
                 <span className="font-semibold text-white">{m.ad}:</span>
                 <span className="nums text-slate-200">
                   {fmtTr(m.fiyat)} {m.birim}

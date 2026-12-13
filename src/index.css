@@ -24,6 +24,11 @@
   .page-enter {
     animation: pageEnter 0.35s ease both;
   }
+  /* Ticker şeridi kenarlarda yumuşakça kaybolur; sağda yazı kesilmez */
+  .ticker-kenar {
+    mask-image: linear-gradient(to right, transparent 0, black 32px, black calc(100% - 32px), transparent 100%);
+    -webkit-mask-image: linear-gradient(to right, transparent 0, black 32px, black calc(100% - 32px), transparent 100%);
+  }
 }
 
 @keyframes pageEnter {
