@@ -33,6 +33,8 @@ const STATIK_SAYFALAR = [
   { yol: '/kurumsal/yayin-ilkeleri', oncelik: '0.4', siklik: 'monthly' },
   { yol: '/kurumsal/sikca-sorulan-sorular', oncelik: '0.4', siklik: 'monthly' },
   { yol: '/kurumsal/kullanim-kosullari', oncelik: '0.4', siklik: 'monthly' },
+  { yol: '/kunye', oncelik: '0.3', siklik: 'yearly' },
+  { yol: '/iletisim', oncelik: '0.3', siklik: 'yearly' },
 ];
 
 function xmlKacis(metin) {

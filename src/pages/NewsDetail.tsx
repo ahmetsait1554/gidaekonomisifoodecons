@@ -14,6 +14,45 @@ import {
 } from '@/lib/supabase';
 import { useAuth } from '@/lib/AuthContext';
 
+const SITE_ADI = 'GıdaEkonomisi';
+const SITE_URL = 'https://gidaekonomisi.com';
+
+function haberUrl(id: string): string {
+  return `${SITE_URL}/#/haber-okuma/${id}`;
+}
+
+function isoTarih(t?: string | null): string | undefined {
+  if (!t) return undefined;
+  const d = new Date(t);
+  return Number.isNaN(d.getTime()) ? undefined : d.toISOString();
+}
+
+function newsArticleJsonLd(a: DbArticle): string {
+  const sonGuncelleme = isoTarih(a.updated_at) ?? isoTarih(a.published_at) ?? isoTarih(a.created_at);
+  const jsonLd: Record<string, unknown> = {
+    '@context': 'https://schema.org',
+    '@type': 'NewsArticle',
+    headline: a.title.slice(0, 110),
+    description: a.lede || undefined,
+    image: a.image_url ? [a.image_url] : undefined,
+    datePublished: isoTarih(a.published_at) ?? isoTarih(a.created_at),
+    dateModified: sonGuncelleme,
+    inLanguage: 'tr-TR',
+    author: { '@type': 'Person', name: a.author },
+    publisher: {
+      '@type': 'NewsMediaOrganization',
+      name: SITE_ADI,
+      url: SITE_URL,
+      logo: {
+        '@type': 'ImageObject',
+        url: `${SITE_URL}/favicon.png`,
+      },
+    },
+    mainEntityOfPage: { '@type': 'WebPage', '@id': haberUrl(a.id) },
+  };
+  return JSON.stringify(jsonLd);
+}
+
 const eksenEtiket = (v: string) => (v.length > 12 ? v.slice(0, 11) + '…' : v);
 
 const PIE_COLORS = ['#E67E22', '#132238', '#16A34A', '#D35400', '#64748b', '#94A3B8', '#F59E0B', '#0EA5E9'];
@@ -79,7 +118,12 @@ export default function NewsDetail() {
     );
   }
 
-  return <HaberIcerik haber={haber} editormu={profile?.role === 'editor'} userId={userId} onSil={() => navigate('/')} />;
+  return (
+    <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: newsArticleJsonLd(haber) }} />
+      <HaberIcerik haber={haber} editormu={profile?.role === 'editor'} userId={userId} onSil={() => navigate('/')} />
+    </>
+  );
 }
 
 function HaberIcerik({

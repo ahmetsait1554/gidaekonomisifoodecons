@@ -56,6 +56,16 @@
     <priority>0.4</priority>
   </url>
   <url>
+    <loc>https://gidaekonomisi.com/#/kunye</loc>
+    <changefreq>yearly</changefreq>
+    <priority>0.3</priority>
+  </url>
+  <url>
+    <loc>https://gidaekonomisi.com/#/iletisim</loc>
+    <changefreq>yearly</changefreq>
+    <priority>0.3</priority>
+  </url>
+  <url>
     <loc>https://gidaekonomisi.com/#/haber-okuma/56fe0f0e-16b2-4535-952a-a57d6d8c5d08</loc>
     <lastmod>2026-12-10</lastmod>
     <changefreq>weekly</changefreq>
@@ -158,4 +168,4 @@
     <priority>0.6</priority>
   </url>
 </urlset>
-<!-- 17 haber, 11 statik sayfa; üretim: 2026-12-13 -->
+<!-- 17 haber, 13 statik sayfa; üretim: 2026-12-13 -->

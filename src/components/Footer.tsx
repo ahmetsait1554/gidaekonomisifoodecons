@@ -77,6 +77,24 @@ export default function Footer() {
             </ul>
           </div>
           <div>
+            <h4 className="text-sm font-bold uppercase tracking-wider text-white mb-4">Kurumsal</h4>
+            <ul className="space-y-2.5 text-sm">
+              {[
+                { to: '/kunye', label: 'Künye' },
+                { to: '/kurumsal/yayin-ilkeleri', label: 'Yayın İlkeleri' },
+                { to: '/iletisim', label: 'İletişim' },
+                { to: '/kurumsal/kullanim-kosullari', label: 'Kullanım Koşulları' },
+                { to: '/kurumsal/sikca-sorulan-sorular', label: 'S.S.S.' },
+              ].map((l) => (
+                <li key={l.label}>
+                  <Link to={l.to} className="hover:text-brand transition-colors">
+                    {l.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div>
             <h4 className="text-sm font-bold uppercase tracking-wider text-white mb-4">İletişim</h4>
             <p className="flex items-center gap-2 text-sm">
               <Mail className="h-4 w-4 text-brand" />

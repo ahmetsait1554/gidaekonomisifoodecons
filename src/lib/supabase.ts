@@ -34,6 +34,8 @@ export interface DbArticle {
   body: { heading: string; paragraphs: string[] }[];
   published: boolean;
   created_at: string;
+  updated_at?: string;
+  published_at?: string | null;
 }
 
 export interface DbComment {

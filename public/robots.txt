@@ -2,3 +2,4 @@ User-agent: *
 Allow: /
 
 Sitemap: https://gidaekonomisi.com/sitemap.xml
+Sitemap: https://gidaekonomisi.com/news-sitemap.xml

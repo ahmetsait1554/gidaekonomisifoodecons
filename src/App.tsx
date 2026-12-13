@@ -17,6 +17,8 @@ import Kurumsal from '@/pages/Kurumsal';
 import YayinIlkeleri from '@/pages/YayinIlkeleri';
 import SikcaSorulanSorular from '@/pages/SikcaSorulanSorular';
 import KullanimKosullari from '@/pages/KullanimKosullari';
+import Kunye from '@/pages/Kunye';
+import Iletisim from '@/pages/Iletisim';
 import EditorLogin from '@/pages/EditorLogin';
 import EditorPanel from '@/pages/EditorPanel';
 
@@ -52,6 +54,8 @@ function App() {
               <Route path="/kurumsal/yayin-ilkeleri" element={<YayinIlkeleri />} />
               <Route path="/kurumsal/sikca-sorulan-sorular" element={<SikcaSorulanSorular />} />
               <Route path="/kurumsal/kullanim-kosullari" element={<KullanimKosullari />} />
+              <Route path="/kunye" element={<Kunye />} />
+              <Route path="/iletisim" element={<Iletisim />} />
               <Route path="/editor-giris" element={<EditorLogin />} />
               <Route path="/editor" element={<EditorPanel />} />
               <Route path="*" element={<Home />} />
