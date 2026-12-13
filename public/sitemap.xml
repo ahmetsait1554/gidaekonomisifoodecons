@@ -56,8 +56,56 @@
     <priority>0.4</priority>
   </url>
   <url>
+    <loc>https://gidaekonomisi.com/#/haber-okuma/56fe0f0e-16b2-4535-952a-a57d6d8c5d08</loc>
+    <lastmod>2026-12-10</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://gidaekonomisi.com/#/haber-okuma/66137d97-f614-4504-ba43-ec9c6385e1ca</loc>
+    <lastmod>2026-12-09</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://gidaekonomisi.com/#/haber-okuma/8c26968c-7af4-4afc-a795-acfbf6c7ab54</loc>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://gidaekonomisi.com/#/haber-okuma/0bedc7f4-a35e-444f-88b7-ceb81531e03e</loc>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://gidaekonomisi.com/#/haber-okuma/acd86b46-2d04-4c37-8338-dfed13344af0</loc>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://gidaekonomisi.com/#/haber-okuma/46e8dbd2-a20b-411b-8c3e-8b420c48363c</loc>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://gidaekonomisi.com/#/haber-okuma/32538949-53e6-48a4-abf7-e5ccb1b60056</loc>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://gidaekonomisi.com/#/haber-okuma/bec6bcc0-4da6-4fa3-9203-98df2e9bc69b</loc>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
     <loc>https://gidaekonomisi.com/#/haber-okuma/e32c26ff-6a34-4e4d-852c-8aaf0ab34708</loc>
-    <lastmod>2026-12-07</lastmod>
+    <lastmod>2026-12-08</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
@@ -68,25 +116,7 @@
     <priority>0.6</priority>
   </url>
   <url>
-    <loc>https://gidaekonomisi.com/#/haber-okuma/0bedc7f4-a35e-444f-88b7-ceb81531e03e</loc>
-    <lastmod>2026-12-07</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.6</priority>
-  </url>
-  <url>
     <loc>https://gidaekonomisi.com/#/haber-okuma/99d09cc4-6723-41c0-9a91-daf36ff02faf</loc>
-    <lastmod>2026-12-07</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.6</priority>
-  </url>
-  <url>
-    <loc>https://gidaekonomisi.com/#/haber-okuma/acd86b46-2d04-4c37-8338-dfed13344af0</loc>
-    <lastmod>2026-12-07</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.6</priority>
-  </url>
-  <url>
-    <loc>https://gidaekonomisi.com/#/haber-okuma/46e8dbd2-a20b-411b-8c3e-8b420c48363c</loc>
     <lastmod>2026-12-07</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
@@ -99,12 +129,6 @@
   </url>
   <url>
     <loc>https://gidaekonomisi.com/#/haber-okuma/4344bca8-6e39-4372-bf04-9b113656e7c3</loc>
-    <lastmod>2026-12-05</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.6</priority>
-  </url>
-  <url>
-    <loc>https://gidaekonomisi.com/#/haber-okuma/56fe0f0e-16b2-4535-952a-a57d6d8c5d08</loc>
     <lastmod>2026-12-05</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
@@ -134,4 +158,4 @@
     <priority>0.6</priority>
   </url>
 </urlset>
-<!-- 13 haber, 11 statik sayfa; üretim: 2026-12-07 -->
+<!-- 17 haber, 11 statik sayfa; üretim: 2026-12-13 -->
