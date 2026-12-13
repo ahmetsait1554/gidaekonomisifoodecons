@@ -28,22 +28,20 @@
 
 ## Decisions, constraints & rationale
 
-- Stack: Vite + React (JSX), Tailwind, lucide-react; `@/` alias → `src/`.
+- Stack: Vite + React (JSX), Tailwind, lucide-react; `@/` alias → `src/`. Deployed on Netlify.
 - Database-backed news with RLS: write limited to `editor` role; drafts private; published public; images in storage bucket.
 - First registered user auto-assigned `editor` role; others promoted via manual DB update.
 - Comment deletion RLS: users delete own; editors delete any.
-- **Social links:** `social_links` table, public read / editor-only write; managed via "Sosyal Medya Ayarları" tab in editor panel with "Kaydet" (green confirmation).
+- Social links: `social_links` table, public read / editor-only write; managed via "Sosyal Medya Ayarları" tab with "Kaydet" confirmation.
 - Winner/loser list DB-driven via editor footnote system (max 300 chars, newest active); price data may still be static.
-- "İklim Adaptasyonu" section added via DB constraint migration; sections centralized in `supabase.ts`, editor form, Sustainability page.
 - Editor entry point deliberately footer-only (user requirement); navbar auth buttons removed.
 - Pre-launch security fix: hardcoded editor credentials removed.
-- Newsletter: `reply_to: gidaekomisi@kladogram.com`; automated on first `published` transition via DB trigger → edge function; duplicate prevention via record table; secret-key auth via locked settings table; `pg_net` enabled; select must include `published` explicitly (RLS column scoping gotcha). `published_at` only set on first publish transition — legacy articles have NULL; fallbacks to `created_at` used.
+- Newsletter: `reply_to: gidaekomisi@kladogram.com`; automated on first `published` transition via DB trigger → edge function; duplicate prevention via record table; secret-key auth via locked settings table; `pg_net` enabled; select must include `published` explicitly (RLS column scoping gotcha). `published_at` only set on first publish transition — legacy articles have NULL; fallbacks to `created_at`.
 - Turkish route naming (user requirement): `/anasayfa`, `/haber-okuma/:id`, `/sektor-haberleri`, `/piyasa-verileri`, kurumsal sub-pages. Legacy `/haber/...` redirects to `/haber-okuma/...`.
-- **SEO / Google News compliance (user request):**
-  - Dynamic `NewsArticle` JSON-LD on every news detail page: headline, description, cover image, datePublished/dateModified (ISO 8601), author, publisher "GıdaEkonomisi" with logo. Legacy articles (NULL `published_at`) fall back to `created_at`.
-  - Build-time `/news-sitemap.xml` generator listing articles published in last 48h in Google News XML format (`<news:news>`, `<news:publication>`, `<news:publication_date>`, `<news:title>`); file emitted only when qualifying articles exist; referenced in `robots.txt`.
-  - Editorial transparency pages added to footer under "Kurumsal": Künye (publisher info, editorial team, ethics), İletişim (email, response-time expectation, correction request guide), plus Yayın İlkeleri, Kullanım Koşulları, S.S.S.
-  - Künye and İletişim added to main sitemap.
+- SEO / Google News compliance (user request):
+  - Dynamic `NewsArticle` JSON-LD on every news detail page: headline, description, cover image, datePublished/dateModified (ISO 8601), author, publisher "GıdaEkonomisi" with logo.
+  - **News sitemap served by Netlify serverless function** (`netlify/functions/news-sitemap.js`): queries DB for articles published in last 48h, returns Google News XML with `Content-Type: application/xml`; 5-min cache; returns valid empty XML on DB failure. Routing rule `/news-sitemap.xml` → function with `status = 200, force = true` in both `netlify.toml` and `public/_redirects` so SPA catch-all can't override (GSC "Getirilemedi" fix — SPA redirect previously returned HTML). Supersedes earlier build-time generator.
+  - Editorial transparency pages in footer under "Kurumsal": Künye (publisher info, editorial team, ethics), İletişim (email, response-time, correction guide), Yayın İlkeleri, Kullanım Koşulları, S.S.S.; included in main sitemap.
 - Main sitemap: build-time generation querying DB (11 static + published articles with lastmod), correct XML content-type; live at `https://gidaekonomisi.com/sitemap.xml`.
 
 ## Open questions & assumptions
@@ -55,7 +53,8 @@
 - Chart rendering approach not finalized; currently custom from label-value data.
 - Winner/loser price data may still be static; only footnote is DB-driven.
 - Newsletter sender/from address not specified; no test-mode/dry-run.
-- Both sitemaps regenerate only on rebuild/redeploy after publishing — editor may need reminding; news sitemap empty until a fresh article is published.
+- Sitemaps are dynamic (function) or build-time (main sitemap) — main sitemap still needs rebuild/redeploy after publishing; news sitemap empty until a fresh article is published.
+- Netlify env vars `SUPABASE_URL` / `SUPABASE_ANON_KEY` must be set in Netlify dashboard for the function to query DB (missing → empty sitemap, no error).
 - Old `/haber/...` route kept for compatibility; eventual removal TBD.
 - Social link URLs unvalidated; all four platforms currently empty pending editor input.
-- Künye/İletişim page content is placeholder-quality publisher info; may need editor-supplied details (addresses, team names).
+- Künye/İletişim page content is placeholder-quality publisher info; may need editor-supplied details.
