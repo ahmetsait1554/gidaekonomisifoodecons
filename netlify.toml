@@ -1,0 +1,22 @@
+[build]
+  command = "npm run build"
+  publish = "dist"
+  functions = "netlify/functions"
+
+# Google News site haritası: dinamik serverless fonksiyona gider,
+# SPA catch-all yönlendirmesinden önce ve statik dosya varsa onu ezer.
+[[redirects]]
+  from = "/news-sitemap.xml"
+  to = "/.netlify/functions/news-sitemap"
+  status = 200
+  force = true
+
+# Ana site haritası derlemede üretilen statik dosya olarak sunulur
+# (public/sitemap.xml -> dist/sitemap.xml). force = false olduğu için
+# dosya varsa dosya sunulur.
+
+# SPA catch-all: diğer tüm yollar index.html'e gider
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
