@@ -4,12 +4,14 @@ import {
   ArrowLeft, Plus, Pencil, Trash2, Eye, EyeOff, LogOut, Newspaper,
   Loader2, ImagePlus, BarChart3, Quote as QuoteIcon, Type, Check, X,
   CalendarDays, AlertTriangle, Save, StickyNote, TrendingUp, Share2, Settings, RefreshCw,
-  Megaphone, Film, ImageIcon, Bookmark, FlaskConical,
+  Megaphone, Film, ImageIcon, Bookmark, FlaskConical, Droplets,
 } from 'lucide-react';
 import {
   AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
 } from 'recharts';
-import { supabase, DbArticle, DbSupport, DbCriticalDate, DbMarketNote, DbMarketDipnot, DbPlacementBlock, DbBlockTemplate, BlokTuru, BlokKonumu, GorselDogrulamaHatasi, fetchAllArticles, fetchSupports, fetchCriticalDates, fetchMarketNotes, addMarketNote, deleteMarketNote, fetchMarketDipnots, addMarketDipnot, deleteMarketDipnot, fetchPlacementBlocks, fetchBlockTemplates, saveBlockTemplate, deleteBlockTemplate, uploadNewsImage, fetchSocialLinks, saveSocialLinks, deleteSocialLink, fetchBuildHookUrl, saveBuildHookUrl, tetikleNetlifyBuild } from '@/lib/supabase';
+import {
+  supabase, DbArticle, DbSupport, DbCriticalDate, DbMarketNote, DbMarketDipnot, DbPlacementBlock, DbBlockTemplate, BlokTuru, BlokKonumu, GorselDogrulamaHatasi, IklimRiskBolgesi, fetchAllArticles, fetchSupports, fetchCriticalDates, fetchMarketNotes, addMarketNote, deleteMarketNote, fetchMarketDipnots, addMarketDipnot, deleteMarketDipnot, fetchPlacementBlocks, fetchBlockTemplates, saveBlockTemplate, deleteBlockTemplate, uploadNewsImage, fetchSocialLinks, saveSocialLinks, deleteSocialLink, fetchBuildHookUrl, saveBuildHookUrl, tetikleNetlifyBuild, fetchIklimRiskBolgeleri, saveIklimRiskBolgeleri,
+} from '@/lib/supabase';
 import { useAuth } from '@/lib/AuthContext';
 
 const bolumler = [
@@ -1099,6 +1101,24 @@ function SosyalMedyaYonetim() {
 }
 
 function AyarlarYonetim() {
+  return (
+    <div className="space-y-6">
+      <BuildHookAyarlari />
+      <IklimHaritasiAyarlari />
+    </div>
+  );
+}
+
+const varsayilanIklimBolgeleri: IklimRiskBolgesi[] = [
+  { bolge: 'Akdeniz Kuşağı', puan: 82 },
+  { bolge: 'Sahel', puan: 91 },
+  { bolge: 'Güneydoğu Asya', puan: 64 },
+  { bolge: 'Orta Avrupa', puan: 38 },
+  { bolge: 'Kaliforniya', puan: 74 },
+  { bolge: 'Pampa Ovası', puan: 42 },
+];
+
+function BuildHookAyarlari() {
   const [hookUrl, setHookUrl] = useState<string | null>(null);
   const [kaydediliyor, setKaydediliyor] = useState(false);
   const [tetikleniyor, setTetikleniyor] = useState(false);
@@ -1203,6 +1223,130 @@ function AyarlarYonetim() {
             Şimdi Yeniden Derle
           </button>
         </div>
+      </form>
+    </div>
+  );
+}
+
+function IklimHaritasiAyarlari() {
+  const [bolgeler, setBolgeler] = useState<IklimRiskBolgesi[] | null>(null);
+  const [kaydediliyor, setKaydediliyor] = useState(false);
+  const [mesaj, setMesaj] = useState(false);
+  const [hata, setHata] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetchIklimRiskBolgeleri()
+      .then((v) => setBolgeler(v ?? varsayilanIklimBolgeleri))
+      .catch(() => {
+        setBolgeler(varsayilanIklimBolgeleri);
+        setHata('Mevcut harita verisi yüklenemedi.');
+      });
+  }, []);
+
+  if (bolgeler === null) {
+    return (
+      <div className="flex justify-center py-12 text-slate-300">
+        <Loader2 className="h-6 w-6 animate-spin" />
+      </div>
+    );
+  }
+
+  const degistir = (i: number, alan: 'bolge' | 'puan', deger: string) => {
+    setBolgeler((bs) => {
+      if (!bs) return bs;
+      const kopya = [...bs];
+      if (alan === 'bolge') kopya[i] = { ...kopya[i], bolge: deger };
+      else {
+        const n = Number(deger);
+        kopya[i] = { ...kopya[i], puan: Number.isFinite(n) ? Math.max(0, Math.min(100, Math.round(n))) : 0 };
+      }
+      return kopya;
+    });
+  };
+
+  const kaydet = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!bolgeler.some((b) => b.bolge.trim())) {
+      setHata('En az bir bölge adı dolu olmalıdır.');
+      return;
+    }
+    setKaydediliyor(true);
+    setHata(null);
+    setMesaj(false);
+    try {
+      await saveIklimRiskBolgeleri(
+        bolgeler
+          .map((b) => ({ bolge: b.bolge.trim(), puan: Math.max(0, Math.min(100, Math.round(b.puan))) }))
+          .filter((b) => b.bolge),
+      );
+      setMesaj(true);
+    } catch {
+      setHata('Harita verisi kaydedilemedi. Lütfen tekrar deneyin.');
+    } finally {
+      setKaydediliyor(false);
+    }
+  };
+
+  return (
+    <div className="bg-white rounded-lg border border-[#E2E8F0] overflow-hidden">
+      <div className="flex items-center gap-2 px-5 py-4 border-b border-[#E2E8F0] bg-navy-900">
+        <Droplets className="h-4 w-4 text-brand" />
+        <h2 className="text-sm font-bold uppercase tracking-wide text-white">İklim Riski ve Gıda Güvenliği Haritası</h2>
+      </div>
+      <form onSubmit={kaydet} className="p-5 space-y-4">
+        <p className="text-xs text-slate-500 leading-relaxed">
+          Sürdürülebilirlik sayfasındaki haritada görünen bölge adı ve risk puanlarını (0-100) buradan düzenleyin.
+          Puan rengi otomatik belirlenir: 80+ kırmızı, 60-79 turuncu, 40-59 amber, 40 altı yeşil.
+        </p>
+        {bolgeler.map((b, i) => (
+          <div key={i} className="flex items-center gap-2">
+            <input
+              value={b.bolge}
+              onChange={(e) => degistir(i, 'bolge', e.target.value)}
+              placeholder="Bölge adı"
+              className={inputCls()}
+              maxLength={60}
+            />
+            <input
+              type="number"
+              min={0}
+              max={100}
+              value={b.puan}
+              onChange={(e) => degistir(i, 'puan', e.target.value)}
+              className={inputCls('w-24 shrink-0')}
+              aria-label="Risk puanı"
+            />
+            <button
+              type="button"
+              onClick={() => setBolgeler((bs) => (bs ? bs.filter((_, j) => j !== i) : bs))}
+              title="Bölgeyi kaldır"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-600 hover:bg-loss hover:text-white transition-colors"
+            >
+              <Trash2 className="h-4 w-4" />
+            </button>
+          </div>
+        ))}
+        <button
+          type="button"
+          onClick={() => setBolgeler((bs) => (bs ? [...bs, { bolge: '', puan: 50 }] : bs))}
+          className="flex items-center gap-1.5 rounded-md border border-[#E2E8F0] bg-white px-3 py-2 text-xs font-semibold text-slate-600 hover:border-brand hover:text-brand"
+        >
+          <Plus className="h-3.5 w-3.5" /> Bölge Ekle
+        </button>
+        {hata && <div className="rounded-md bg-red-50 border border-red-200 px-4 py-3 text-sm text-loss">{hata}</div>}
+        {mesaj && (
+          <div className="rounded-md bg-green-50 border border-green-200 px-4 py-3 text-sm text-gain flex items-center gap-2">
+            <Check className="h-4 w-4" /> Harita verisi kaydedildi.
+          </div>
+        )}
+        <button
+          type="submit"
+          disabled={kaydediliyor}
+          className="flex items-center gap-2 rounded-md bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark disabled:opacity-60"
+        >
+          {kaydediliyor ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+          Kaydet
+        </button>
       </form>
     </div>
   );

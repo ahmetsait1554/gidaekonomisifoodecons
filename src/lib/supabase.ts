@@ -408,3 +408,42 @@ export async function deleteBlockTemplate(id: string): Promise<void> {
   const { error } = await supabase.from('block_templates').delete().eq('id', id);
   if (error) throw error;
 }
+
+export const IKLIM_HARITA_AYAR_ANAHTARI = 'iklim_riski_haritasi';
+
+export interface IklimRiskBolgesi {
+  bolge: string;
+  puan: number;
+}
+
+export async function fetchIklimRiskBolgeleri(): Promise<IklimRiskBolgesi[] | null> {
+  const { data, error } = await supabase
+    .from('site_settings')
+    .select('value')
+    .eq('key', IKLIM_HARITA_AYAR_ANAHTARI)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data?.value) return null;
+  try {
+    const parsed: unknown = JSON.parse(data.value);
+    if (!Array.isArray(parsed)) return null;
+    return parsed
+      .map((p) => {
+        const o = p as Record<string, unknown>;
+        return { bolge: String(o.bolge ?? '').trim(), puan: Number(o.puan) };
+      })
+      .filter((b) => b.bolge && Number.isFinite(b.puan));
+  } catch {
+    return null;
+  }
+}
+
+export async function saveIklimRiskBolgeleri(bolgeler: IklimRiskBolgesi[]): Promise<void> {
+  const { error } = await supabase
+    .from('site_settings')
+    .upsert(
+      { key: IKLIM_HARITA_AYAR_ANAHTARI, value: JSON.stringify(bolgeler) },
+      { onConflict: 'key' },
+    );
+  if (error) throw error;
+}

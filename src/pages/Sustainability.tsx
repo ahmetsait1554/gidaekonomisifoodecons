@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Leaf, Calculator, ArrowRight, Droplets, Recycle, Sprout, Loader2 } from 'lucide-react';
 import { LineChart, Line, ResponsiveContainer } from 'recharts';
-import { fetchPublished, type DbArticle } from '@/lib/supabase';
+import { fetchPublished, fetchIklimRiskBolgeleri, type DbArticle, type IklimRiskBolgesi } from '@/lib/supabase';
 
 const kpi = [
   { label: 'Karbon Ayak İzi Azalımı', deger: '-15%', aciklama: 'YTD', spark: [100, 98, 96, 93, 90, 87, 85], renk: '#16A34A' },
@@ -79,6 +79,79 @@ function IklimHaberleri() {
   );
 }
 
+function IklimRiskHaritasi() {
+  const [bolgeler, setBolgeler] = useState<IklimRiskBolgesi[] | null>(null);
+
+  useEffect(() => {
+    fetchIklimRiskBolgeleri()
+      .then((v) => setBolgeler(v))
+      .catch(() => setBolgeler(null));
+  }, []);
+
+  if (bolgeler === null || bolgeler.length === 0) {
+    return (
+      <div className="bg-white rounded-lg border border-[#E2E8F0] p-5">
+        <h3 className="flex items-center gap-2 text-sm font-bold text-navy-900 uppercase tracking-wide mb-1">
+          <Droplets className="h-4 w-4 text-brand" />
+          İklim Riski ve Gıda Güvenliği Haritası
+        </h3>
+        <p className="text-xs text-slate-400 mb-4">Bölgesel risk endeksi (0-100)</p>
+        <div className="grid grid-cols-2 gap-2.5">
+          {[
+            { bolge: 'Akdeniz Kuşağı', puan: 82 },
+            { bolge: 'Sahel', puan: 91 },
+            { bolge: 'Güneydoğu Asya', puan: 64 },
+            { bolge: 'Orta Avrupa', puan: 38 },
+            { bolge: 'Kaliforniya', puan: 74 },
+            { bolge: 'Pampa Ovası', puan: 42 },
+          ].map((b) => (
+            <BolgeKarti key={b.bolge} bolge={b.bolge} puan={b.puan} />
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="bg-white rounded-lg border border-[#E2E8F0] p-5">
+      <h3 className="flex items-center gap-2 text-sm font-bold text-navy-900 uppercase tracking-wide mb-1">
+        <Droplets className="h-4 w-4 text-brand" />
+        İklim Riski ve Gıda Güvenliği Haritası
+      </h3>
+      <p className="text-xs text-slate-400 mb-4">Bölgesel risk endeksi (0-100)</p>
+      <div className="grid grid-cols-2 gap-2.5">
+        {bolgeler.map((b) => (
+          <BolgeKarti key={b.bolge} bolge={b.bolge} puan={b.puan} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function BolgeKarti({ bolge, puan }: { bolge: string; puan: number }) {
+  return (
+    <div className="rounded-md border border-[#E2E8F0] p-3">
+      <div className="flex items-center justify-between gap-2 mb-2">
+        <span className="text-xs font-bold text-navy-900">{bolge}</span>
+        <span
+          className={`nums shrink-0 rounded px-1.5 py-0.5 text-[10px] font-extrabold ${
+            puan >= 80 ? 'bg-loss text-white' : puan >= 60 ? 'bg-[#D35400] text-white' : puan >= 40 ? 'bg-amber-500 text-white' : 'bg-gain text-white'
+          }`}
+        >
+          {puan}
+        </span>
+      </div>
+      <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
+        <div
+          className={`h-full rounded-full ${puan >= 80 ? 'bg-loss' : puan >= 60 ? 'bg-[#D35400]' : puan >= 40 ? 'bg-amber-500' : 'bg-gain'}`}
+          style={{ width: `${puan}%` }}
+        />
+      </div>
+      <p className="nums mt-1.5 text-[10px] text-slate-400">Risk endeksi / 100</p>
+    </div>
+  );
+}
+
 export default function Sustainability() {
   const [hektar, setHektar] = useState(50);
   const [yakit, setYakit] = useState(120);
@@ -115,43 +188,7 @@ export default function Sustainability() {
         </div>
 
         {/* Orta: harita */}
-        <div className="bg-white rounded-lg border border-[#E2E8F0] p-5">
-          <h3 className="flex items-center gap-2 text-sm font-bold text-navy-900 uppercase tracking-wide mb-1">
-            <Droplets className="h-4 w-4 text-brand" />
-            İklim Riski ve Gıda Güvenliği Haritası
-          </h3>
-          <p className="text-xs text-slate-400 mb-4">Bölgesel risk endeksi (0-100)</p>
-          <div className="grid grid-cols-2 gap-2.5">
-            {[
-              { bolge: 'Akdeniz Kuşağı', puan: 82 },
-              { bolge: 'Sahel', puan: 91 },
-              { bolge: 'Güneydoğu Asya', puan: 64 },
-              { bolge: 'Orta Avrupa', puan: 38 },
-              { bolge: 'Kaliforniya', puan: 74 },
-              { bolge: 'Pampa Ovası', puan: 42 },
-            ].map((b) => (
-              <div key={b.bolge} className="rounded-md border border-[#E2E8F0] p-3">
-                <div className="flex items-center justify-between gap-2 mb-2">
-                  <span className="text-xs font-bold text-navy-900">{b.bolge}</span>
-                  <span
-                    className={`nums shrink-0 rounded px-1.5 py-0.5 text-[10px] font-extrabold ${
-                      b.puan >= 80 ? 'bg-loss text-white' : b.puan >= 60 ? 'bg-[#D35400] text-white' : b.puan >= 40 ? 'bg-amber-500 text-white' : 'bg-gain text-white'
-                    }`}
-                  >
-                    {b.puan}
-                  </span>
-                </div>
-                <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
-                  <div
-                    className={`h-full rounded-full ${b.puan >= 80 ? 'bg-loss' : b.puan >= 60 ? 'bg-[#D35400]' : b.puan >= 40 ? 'bg-amber-500' : 'bg-gain'}`}
-                    style={{ width: `${b.puan}%` }}
-                  />
-                </div>
-                <p className="nums mt-1.5 text-[10px] text-slate-400">Risk endeksi / 100</p>
-              </div>
-            ))}
-          </div>
-        </div>
+        <IklimRiskHaritasi />
 
         {/* Sağ: KPI kartları */}
         <div className="flex flex-col gap-4">
