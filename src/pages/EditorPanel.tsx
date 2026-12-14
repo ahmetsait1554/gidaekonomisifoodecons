@@ -1570,6 +1570,11 @@ const BLOK_KONUMLARI: { value: BlokKonumu; label: string }[] = [
   { value: 'kenar', label: 'Sağ Kenar (Liste Altı)' },
 ];
 
+function blokBolumEtiketi(filtre: string): string {
+  if (!filtre) return 'Tüm Bültenler';
+  return bolumAdi(filtre);
+}
+
 const YOUTUBE_DESEN = /(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([\w-]{11})/;
 
 function youtubeGomUrl(url: string): string {
@@ -1658,6 +1663,9 @@ function BloklarYonetim() {
                   <span className="text-[10px] font-bold uppercase tracking-wider text-brand">
                     {BLOK_KONUMLARI.find((k) => k.value === b.placement)?.label ?? b.placement}
                   </span>
+                  <span className="rounded px-1.5 py-0.5 text-[10px] font-bold uppercase bg-slate-100 text-slate-600">
+                    {blokBolumEtiketi(b.section_filter)}
+                  </span>
                   <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${b.active ? 'bg-green-100 text-gain' : 'bg-slate-100 text-slate-500'}`}>
                     {b.active ? 'Aktif' : 'Kapalı'}
                   </span>
@@ -1713,6 +1721,7 @@ function BlokForm({
     media_url: string;
     link_url: string;
     placement: BlokKonumu;
+    section_filter: string;
     sort_order: number;
     active: boolean;
   }>({
@@ -1721,6 +1730,7 @@ function BlokForm({
     media_url: mevcut?.media_url ?? '',
     link_url: mevcut?.link_url ?? '',
     placement: mevcut?.placement ?? 'haber-ortasi',
+    section_filter: mevcut?.section_filter ?? '',
     sort_order: mevcut?.sort_order ?? 0,
     active: mevcut?.active ?? true,
   });
@@ -1759,6 +1769,7 @@ function BlokForm({
       media_url: form.media_url.trim(),
       link_url: form.link_url.trim(),
       placement: form.placement,
+      section_filter: form.section_filter,
       sort_order: Number(form.sort_order) || 0,
       active: form.active,
     };
@@ -1872,7 +1883,7 @@ function BlokForm({
           </p>
         </div>
         <div className="grid gap-4 sm:grid-cols-3">
-          <div className="sm:col-span-2">
+          <div>
             <Label>Konumu</Label>
             <select
               value={form.placement}
@@ -1881,6 +1892,19 @@ function BlokForm({
             >
               {BLOK_KONUMLARI.map((k) => (
                 <option key={k.value} value={k.value}>{k.label}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <Label>Görüneceği Bülten</Label>
+            <select
+              value={form.section_filter}
+              onChange={(e) => setForm((f) => ({ ...f, section_filter: e.target.value }))}
+              className={inputCls()}
+            >
+              <option value="">Tüm bültenler</option>
+              {bolumler.map((b) => (
+                <option key={b.value} value={b.value}>{b.label}</option>
               ))}
             </select>
           </div>

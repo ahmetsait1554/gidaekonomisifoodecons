@@ -345,6 +345,7 @@ export interface DbPlacementBlock {
   media_url: string;
   link_url: string;
   placement: BlokKonumu;
+  section_filter: string;
   sort_order: number;
   active: boolean;
   created_at: string;

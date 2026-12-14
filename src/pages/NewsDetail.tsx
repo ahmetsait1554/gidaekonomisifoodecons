@@ -102,14 +102,14 @@ function BlokGovde({ blok }: { blok: DbPlacementBlock }) {
   );
 }
 
-function HaberBloklari({ konum }: { konum: 'haber-ustu' | 'haber-ortasi' | 'haber-sonu' | 'kenar' }) {
+function HaberBloklari({ konum, bolum }: { konum: 'haber-ustu' | 'haber-ortasi' | 'haber-sonu' | 'kenar'; bolum: string }) {
   const [bloklar, setBloklar] = useState<DbPlacementBlock[]>([]);
 
   useEffect(() => {
     fetchActivePlacementBlocks()
-      .then((bs) => setBloklar(bs.filter((b) => b.placement === konum)))
+      .then((bs) => setBloklar(bs.filter((b) => b.placement === konum && (!b.section_filter || b.section_filter === bolum))))
       .catch(() => setBloklar([]));
-  }, [konum]);
+  }, [konum, bolum]);
 
   if (bloklar.length === 0) return null;
   return (
@@ -319,7 +319,7 @@ function HaberIcerik({
                   </p>
                 )}
 
-                <HaberBloklari konum="haber-ustu" />
+                <HaberBloklari konum="haber-ustu" bolum={a.section} />
 
                 {a.body.map((s, i) => (
                   <section key={i} className="mb-8">
@@ -421,12 +421,12 @@ function HaberIcerik({
                     )}
 
                     {i === Math.floor((a.body.length - 1) / 2) && (
-                      <HaberBloklari konum="haber-ortasi" />
+                      <HaberBloklari konum="haber-ortasi" bolum={a.section} />
                     )}
                   </section>
                 ))}
 
-                <HaberBloklari konum="haber-sonu" />
+                <HaberBloklari konum="haber-sonu" bolum={a.section} />
 
                 {/* Paylaşım */}
                 <div className="flex items-center gap-2 py-5 border-t border-[#E2E8F0]">
@@ -525,7 +525,7 @@ function HaberIcerik({
           <div className="xl:col-span-3">
             <div className="xl:sticky xl:top-24 space-y-6 max-h-[calc(100vh-7rem)] overflow-y-auto">
               <Sidebar />
-              <HaberBloklari konum="kenar" />
+              <HaberBloklari konum="kenar" bolum={a.section} />
               {notlar.length > 0 && (
                 <div className="bg-white rounded-lg border border-[#E2E8F0] overflow-hidden">
                   <div className="flex items-center gap-2 px-5 py-4 border-b border-[#E2E8F0]">
