@@ -348,6 +348,8 @@ export interface DbPlacementBlock {
   section_filter: string;
   sort_order: number;
   active: boolean;
+  starts_at: string | null;
+  ends_at: string | null;
   created_at: string;
 }
 

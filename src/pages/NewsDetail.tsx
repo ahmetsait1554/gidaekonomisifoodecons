@@ -69,6 +69,13 @@ function youtubeGomUrl(url: string): string {
   return m ? `https://www.youtube.com/embed/${m[1]}` : url;
 }
 
+function blokYayindaMi(b: DbPlacementBlock, simdi = Date.now()): boolean {
+  if (!b.active) return false;
+  if (b.starts_at && new Date(b.starts_at).getTime() > simdi) return false;
+  if (b.ends_at && new Date(b.ends_at).getTime() < simdi) return false;
+  return true;
+}
+
 function BlokGovde({ blok }: { blok: DbPlacementBlock }) {
   const icerik = blok.kind === 'video' ? (
     <div className="aspect-video w-full overflow-hidden rounded-lg bg-navy-900">
@@ -107,7 +114,7 @@ function HaberBloklari({ konum, bolum }: { konum: 'haber-ustu' | 'haber-ortasi' 
 
   useEffect(() => {
     fetchActivePlacementBlocks()
-      .then((bs) => setBloklar(bs.filter((b) => b.placement === konum && (!b.section_filter || b.section_filter === bolum))))
+      .then((bs) => setBloklar(bs.filter((b) => blokYayindaMi(b) && b.placement === konum && (!b.section_filter || b.section_filter === bolum))))
       .catch(() => setBloklar([]));
   }, [konum, bolum]);
 

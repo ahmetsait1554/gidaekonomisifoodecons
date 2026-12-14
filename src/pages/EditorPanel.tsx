@@ -1575,6 +1575,21 @@ function blokBolumEtiketi(filtre: string): string {
   return bolumAdi(filtre);
 }
 
+function blokYayindaMi(b: DbPlacementBlock, simdi = Date.now()): boolean {
+  if (!b.active) return false;
+  if (b.starts_at && new Date(b.starts_at).getTime() > simdi) return false;
+  if (b.ends_at && new Date(b.ends_at).getTime() < simdi) return false;
+  return true;
+}
+
+function tarihSaatYerelDeger(t: string | null): string {
+  if (!t) return '';
+  const d = new Date(t);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 const YOUTUBE_DESEN = /(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([\w-]{11})/;
 
 function youtubeGomUrl(url: string): string {
@@ -1669,6 +1684,13 @@ function BloklarYonetim() {
                   <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${b.active ? 'bg-green-100 text-gain' : 'bg-slate-100 text-slate-500'}`}>
                     {b.active ? 'Aktif' : 'Kapalı'}
                   </span>
+                  {b.active && blokYayindaMi(b) && (b.starts_at || b.ends_at) && (
+                    <span className="nums text-[10px] font-semibold text-slate-400">
+                      {b.starts_at ? new Date(b.starts_at).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' }) : '…'}
+                      {' – '}
+                      {b.ends_at ? new Date(b.ends_at).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' }) : '…'}
+                    </span>
+                  )}
                 </div>
                 <p className="text-sm font-bold text-navy-900 leading-snug truncate">
                   {b.title || 'İsimsiz blok'}
@@ -1724,6 +1746,8 @@ function BlokForm({
     section_filter: string;
     sort_order: number;
     active: boolean;
+    starts_at: string;
+    ends_at: string;
   }>({
     kind: mevcut?.kind ?? 'gorsel',
     title: mevcut?.title ?? '',
@@ -1733,6 +1757,8 @@ function BlokForm({
     section_filter: mevcut?.section_filter ?? '',
     sort_order: mevcut?.sort_order ?? 0,
     active: mevcut?.active ?? true,
+    starts_at: tarihSaatYerelDeger(mevcut?.starts_at ?? null),
+    ends_at: tarihSaatYerelDeger(mevcut?.ends_at ?? null),
   });
   const [gorselYukleniyor, setGorselYukleniyor] = useState(false);
   const [kaydediliyor, setKaydediliyor] = useState(false);
@@ -1772,6 +1798,8 @@ function BlokForm({
       section_filter: form.section_filter,
       sort_order: Number(form.sort_order) || 0,
       active: form.active,
+      starts_at: form.starts_at ? new Date(form.starts_at).toISOString() : null,
+      ends_at: form.ends_at ? new Date(form.ends_at).toISOString() : null,
     };
     const { error } = mevcut
       ? await supabase.from('placement_blocks').update(kayit).eq('id', mevcut.id)
@@ -1917,6 +1945,33 @@ function BlokForm({
               className={inputCls()}
             />
           </div>
+        </div>
+        <div>
+          <Label>Yayın Tarihi Aralığı</Label>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <p className="text-[11px] font-medium text-slate-400 mb-1">Başlangıç</p>
+              <input
+                type="datetime-local"
+                value={form.starts_at}
+                onChange={(e) => setForm((f) => ({ ...f, starts_at: e.target.value }))}
+                className={inputCls()}
+              />
+            </div>
+            <div>
+              <p className="text-[11px] font-medium text-slate-400 mb-1">Bitiş</p>
+              <input
+                type="datetime-local"
+                value={form.ends_at}
+                onChange={(e) => setForm((f) => ({ ...f, ends_at: e.target.value }))}
+                className={inputCls()}
+              />
+            </div>
+          </div>
+          <p className="text-[11px] text-slate-400 mt-1.5 leading-relaxed">
+            Boş bırakılırsa sınır uygulanmaz: başlangıç boş = hemen başlar, bitiş boş = süresiz.
+            Tarih aralığı dışında kalan blok, aktif olsa bile sitede görünmez.
+          </p>
         </div>
         <div>
           <Label>Durum</Label>
