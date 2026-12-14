@@ -28,7 +28,7 @@
 - Footer social icons (Twitter/X, LinkedIn, Instagram, YouTube) render dynamically from DB — only non-empty links appear; open in new tab.
 - Kurumsal hub page ("Biz Kimiz", "Misyon/Vizyon" + selection cards); sub-pages: `/kurumsal/sikca-sorulan-sorular`, `/kurumsal/yayin-ilkeleri`, `/kurumsal/kullanim-kosullari`. Shared page-title component for list-style pages.
 - Editor "Ayarlar" tab: Netlify Build Hook URL field, manual rebuild trigger, and "İklim Riski ve Gıda Güvenliği Haritası" card (region name + risk score rows, add/delete rows, Kaydet; Droplets icon). Risk score colors auto-assigned: 80+ red, 60–79 orange, 40–59 amber, <40 green. Map on Sustainability page reads from DB setting; falls back to built-in sample regions if unset/invalid — never blank.
-- Climate map detail modal (editor + visitor): `IklimRiskBolgesi` type extended with `analiz` field (detailed agriculture analysis / risk explanation). In panel, each region row has a document icon + clickable region name opening a detail modal for editing analysis; saved via Kaydet. On Sustainability page, regions with analysis open a visitor-side modal (region name, risk score, explanation); regions without analysis are not clickable. Region deletion now requires confirmation; changes only persist to DB on Kaydet (refresh reverts unsaved deletes).
+- Climate map detail modal (editor + visitor): `IklimRiskBolgesi` has `analiz` field plus historical climate series (`IklimRiskVerisi` rows: year, annual avg temperature °C, annual total precipitation mm). Editor modal has "Geçmiş Yıllara Ait Sıcaklık ve Yağış Verisi" section — add/remove year rows via "Yıl Ekle" / trash icon, saved with Kaydet. Visitor modal (Sustainability page) draws a combined chart: orange line for temperature, blue bars for precipitation, only when ≥2 years of data; otherwise just analysis text shows, no error. Region name clickable only when analysis exists.
 
 ## Decisions, constraints & rationale
 
@@ -49,7 +49,7 @@
 - Netlify Build Hook: URL stored in settings table, editor-only read/write (URL is a secret). Auto-POST on publish/unpublish, update, delete of articles; manual rebuild button too. Sitemap refresh depends on hook being configured.
 - Main sitemap: build-time generation (static pages + published articles with lastmod); refreshed via build hook.
 - In-article block scoping: DB migration added bulletin/section scope field; blocks filtered by article's section; date-range scheduling with DB fields + panel form + display/list filtering.
-- Climate risk map config stored as JSON in `site_settings`; edited via Ayarlar tab; settings-backed values need no rebuild — changes appear immediately. Region analysis stored in same JSON; visitor modal only on Sustainability page.
+- Climate risk map config stored as JSON in `site_settings`; edited via Ayarlar tab; settings-backed values need no rebuild — changes appear immediately. Region analysis + historical temperature/precipitation series stored in same JSON (no rebuild needed).
 - Some source files have CRLF or mixed line endings — edits must account for that (caused failed patch matches before).
 - Panel settings tabs are single-component (`AyarlarYonetim`); new editor settings are added as cards within it.
 
@@ -58,7 +58,7 @@
 - No admin UI for editor role assignment (manual DB step).
 - Sample content retained as fallback; removal TBD.
 - SEO beyond sitemaps + JSON-LD + canonicals: no meta strategy for pagination, search, or hreflang yet.
-- Chart rendering approach not finalized; currently custom from label-value data.
+- Chart rendering approach not finalized; currently custom from structured data (label-value for article charts; year/temp/precip rows for climate modal).
 - Winner/loser price data may still be static; only footnote is DB-driven.
 - Newsletter sender/from address not specified; no test-mode/dry-run.
 - Main sitemap refresh depends on build hook being configured; before setup, manual redeploy needed after publishing.
@@ -68,5 +68,4 @@
 - Künye/İletişim page content is placeholder-quality.
 - Server-side 301 for `/anasayfa` not added; revisit if needed.
 - Build hook URL not yet confirmed as configured; hook-triggered builds take a few minutes (sitemap staleness window).
-- In-article block scoping: whether block content varies per bulletin (vs. visibility filter) not yet explored.
-- Block date-range scheduling: no bulk-expiry UI or expiry notifications; timezon…
+- In-article block scoping: whether block content varies per bul…
