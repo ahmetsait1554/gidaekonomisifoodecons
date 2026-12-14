@@ -21,12 +21,13 @@
 - Brand palette: dark navy `#0B1F3A`, forest green `#1E7E34`, mustard gold `#D99B26`, white. Flat 2D, no gradients/shadows.
 - Components: news cards, section feeds, editor panel (haberler, destekler, tarihler, Ayarlar, sosyal medya ayarları, "Kazananlar/Kaybedenler Dipnotu", haber içi bloklar), auth screens, market data page with winners/losers list.
 - Editor form: image upload (cloud), chart builder (label-value rows, live preview), text size toggle (Normal/Büyük), section selector, article sections, quote block.
-- In-article blocks: editor-managed content blocks shown on article reading pages; each block has a "Görüneceği Bülten" scope — "Tüm bültenler" (default) or a specific section, filtering which article pages show it; block list shows scope badges.
+- In-article blocks: editor-managed blocks on article pages; "Görüneceği Bülten" scope ("Tüm bültenler" default or specific section); scope badges in block list.
+- Date-range scheduling for in-article blocks (added): "Yayın Tarihi Aralığı" fields with start/end datetime pickers; open-ended both ways allowed; expired/future-dated blocks auto-hidden even when active; block list shows short range label (e.g. "14 Ara – 21 Ara"); `blokYayindaMi` helper used on article page and in panel.
 - Comments: logged-in users see trash icon on own comments; guests none; editors can delete any.
-- Navbar: logo, section links, search box only. Editor access exclusively in footer: clock-icon "Editör Paneli" link under copyright; sign-out inside panel.
+- Navbar: logo, section links, search box only. Editor access exclusively in footer: "Editör Paneli" link under copyright; sign-out inside panel.
 - Footer social icons (Twitter/X, LinkedIn, Instagram, YouTube) render dynamically from DB — only non-empty links appear; open in new tab.
 - Kurumsal hub page ("Biz Kimiz", "Misyon/Vizyon" + selection cards); sub-pages: `/kurumsal/sikca-sorulan-sorular`, `/kurumsal/yayin-ilkeleri`, `/kurumsal/kullanim-kosullari`. Shared page-title component for list-style pages.
-- Editor panel "Ayarlar" tab: "Netlify Build Hook URL" text field + "Kaydet", plus "Şimdi Yeniden Derle" manual trigger button.
+- Editor "Ayarlar" tab: "Netlify Build Hook URL" field + "Kaydet", plus "Şimdi Yeniden Derle" manual trigger.
 
 ## Decisions, constraints & rationale
 
@@ -37,31 +38,31 @@
 - Social links: `social_links` table, public read / editor-only write; managed via "Sosyal Medya Ayarları" tab with "Kaydet" confirmation.
 - Winner/loser list DB-driven via editor footnote system (max 300 chars, newest active); price data may still be static.
 - Editor entry point deliberately footer-only (user requirement); navbar auth buttons removed.
-- Pre-launch security fix: hardcoded editor credentials removed; auth uses secure storage.
+- Auth credentials removed from code; auth uses secure storage (no secrets in memory).
 - Newsletter: `reply_to: gidaekomisi@kladogram.com`; automated on first `published` transition via DB trigger → edge function; duplicate prevention via record table; secret-key auth via locked settings table; `pg_net` enabled; select must include `published` explicitly (RLS column scoping gotcha). `published_at` only set on first publish transition — legacy articles have NULL; fallbacks to `created_at`.
 - Turkish route naming (user requirement): `/anasayfa`, `/haber-okuma/:id`, `/sektor-haberleri`, `/piyasa-verileri`, kurumsal sub-pages. Legacy `/haber/...` redirects to `/haber-okuma/...`.
 - SEO / Google News compliance:
-  - Dynamic `NewsArticle` JSON-LD on every news detail page; per-page unique `<title>`/description via SEO hook; OG tags updated; canonical tags sitewide including per-article URLs.
+  - Dynamic `NewsArticle` JSON-LD on every news detail page; per-page unique title/description via SEO hook; OG + canonical tags sitewide.
   - `/anasayfa` → `/` client-side permanent redirect (optional Netlify `_redirects` 301 noted to user).
-  - **News sitemap (dual mechanism):** build-time Node script writes Google News XML (articles from last 48h) to `dist/` and `public/news-sitemap.xml` — always writes even on empty DB/failure. `netlify/functions/news-sitemap.js` serves it as fallback (5-min cache). `force = true` removed from routing rules. Empty case emits placeholder homepage `<url>` so Search Console validates.
-- Netlify Build Hook: URL stored in settings table, editor-only read/write (URL is a secret). Auto-POST on new publish, update of published article, publish/unpublish toggle, article delete; empty URL → no request. Manual rebuild button too. Sitemap refresh depends on hook being configured.
-- Main sitemap: build-time generation querying DB (11 static + published articles with lastmod); refreshed via build hook.
-- In-article block scoping: DB migration added a bulletin/section scope field to blocks; existing blocks migrated to "all bulletins" default; reading page filters blocks by article's section.
+  - News sitemap (dual mechanism): build-time Node script writes Google News XML (last 48h) to `dist/` and `public/news-sitemap.xml` — always writes even on empty DB/failure. `netlify/functions/news-sitemap.js` serves fallback (5-min cache). Empty case emits placeholder homepage `<url>`.
+- Netlify Build Hook: URL stored in settings table, editor-only read/write (URL is a secret). Auto-POST on publish/unpublish, update, delete of articles; manual rebuild button too. Sitemap refresh depends on hook being configured.
+- Main sitemap: build-time generation (11 static + published articles with lastmod); refreshed via build hook.
+- In-article block scoping: DB migration added bulletin/section scope field; blocks filtered by article's section; date-range scheduling added with DB fields + panel form + display/list filtering.
 
 ## Open questions & assumptions
 
 - No admin UI for editor role assignment (manual DB step).
-- Editor password rotation: in-panel password change offered but not confirmed.
 - Sample content retained as fallback; removal TBD.
 - SEO beyond sitemaps + JSON-LD + canonicals: no meta strategy for pagination, search, or hreflang yet.
 - Chart rendering approach not finalized; currently custom from label-value data.
 - Winner/loser price data may still be static; only footnote is DB-driven.
 - Newsletter sender/from address not specified; no test-mode/dry-run.
 - Main sitemap refresh depends on build hook being configured; before setup, manual redeploy needed after publishing.
-- Root-domain 404: awaiting user confirmation that next Netlify deploy succeeds; cause unknown if build fails.
+- Root-domain 404: awaiting user confirmation that next Netlify deploy succeeds.
 - Old `/haber/...` route kept for compatibility; eventual removal TBD.
 - Social link URLs unvalidated; all four platforms currently empty pending editor input.
-- Künye/İletişim page content is placeholder-quality; may need editor-supplied details.
-- Server-side 301 for `/anasayfa` not added; revisit if crawler treatment proves insufficient.
-- Build hook URL not yet confirmed as configured by user; hook-triggered builds take a few minutes (sitemap staleness window).
-- In-article block scoping: whether block content itself varies per bulletin (vs. simple visibility filter) not yet explored.
+- Künye/İletişim page content is placeholder-quality.
+- Server-side 301 for `/anasayfa` not added; revisit if needed.
+- Build hook URL not yet confirmed as configured; hook-triggered builds take a few minutes (sitemap staleness window).
+- In-article block scoping: whether block content varies per bulletin (vs. visibility filter) not yet explored.
+- Block date-range scheduling: no UI bulk-expiry or notifications for expiring blocks; timezone assumptions (local vs UTC) not yet confirmed.
