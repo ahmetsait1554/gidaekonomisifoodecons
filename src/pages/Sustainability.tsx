@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { Leaf, Calculator, ArrowRight, Droplets, Recycle, Sprout, Loader2 } from 'lucide-react';
+import { Leaf, Calculator, ArrowRight, Droplets, Recycle, Sprout, Loader2, X } from 'lucide-react';
 import { LineChart, Line, ResponsiveContainer } from 'recharts';
 import { fetchPublished, fetchIklimRiskBolgeleri, type DbArticle, type IklimRiskBolgesi } from '@/lib/supabase';
 
@@ -79,6 +79,15 @@ function IklimHaberleri() {
   );
 }
 
+const varsayilanHaritaBolgeleri = [
+  { bolge: 'Akdeniz Kuşağı', puan: 82 },
+  { bolge: 'Sahel', puan: 91 },
+  { bolge: 'Güneydoğu Asya', puan: 64 },
+  { bolge: 'Orta Avrupa', puan: 38 },
+  { bolge: 'Kaliforniya', puan: 74 },
+  { bolge: 'Pampa Ovası', puan: 42 },
+];
+
 function IklimRiskHaritasi() {
   const [bolgeler, setBolgeler] = useState<IklimRiskBolgesi[] | null>(null);
 
@@ -97,14 +106,7 @@ function IklimRiskHaritasi() {
         </h3>
         <p className="text-xs text-slate-400 mb-4">Bölgesel risk endeksi (0-100)</p>
         <div className="grid grid-cols-2 gap-2.5">
-          {[
-            { bolge: 'Akdeniz Kuşağı', puan: 82 },
-            { bolge: 'Sahel', puan: 91 },
-            { bolge: 'Güneydoğu Asya', puan: 64 },
-            { bolge: 'Orta Avrupa', puan: 38 },
-            { bolge: 'Kaliforniya', puan: 74 },
-            { bolge: 'Pampa Ovası', puan: 42 },
-          ].map((b) => (
+          {varsayilanHaritaBolgeleri.map((b) => (
             <BolgeKarti key={b.bolge} bolge={b.bolge} puan={b.puan} />
           ))}
         </div>
@@ -121,16 +123,20 @@ function IklimRiskHaritasi() {
       <p className="text-xs text-slate-400 mb-4">Bölgesel risk endeksi (0-100)</p>
       <div className="grid grid-cols-2 gap-2.5">
         {bolgeler.map((b) => (
-          <BolgeKarti key={b.bolge} bolge={b.bolge} puan={b.puan} />
+          <BolgeKarti key={b.bolge} bolge={b.bolge} puan={b.puan} analiz={b.analiz} />
         ))}
       </div>
     </div>
   );
 }
 
-function BolgeKarti({ bolge, puan }: { bolge: string; puan: number }) {
+function BolgeKarti({ bolge, puan, analiz }: { bolge: string; puan: number; analiz?: string }) {
+  const [detay, setDetay] = useState(false);
   return (
-    <div className="rounded-md border border-[#E2E8F0] p-3">
+    <div
+      onClick={() => analiz && setDetay(true)}
+      className={`rounded-md border border-[#E2E8F0] p-3 ${analiz ? 'cursor-pointer hover:border-brand transition-colors' : ''}`}
+    >
       <div className="flex items-center justify-between gap-2 mb-2">
         <span className="text-xs font-bold text-navy-900">{bolge}</span>
         <span
@@ -148,6 +154,34 @@ function BolgeKarti({ bolge, puan }: { bolge: string; puan: number }) {
         />
       </div>
       <p className="nums mt-1.5 text-[10px] text-slate-400">Risk endeksi / 100</p>
+      {analiz && detay && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-navy-900/60" onClick={() => setDetay(false)} />
+          <div className="relative w-full max-w-xl rounded-lg bg-white shadow-xl">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-[#E2E8F0] bg-navy-900 rounded-t-lg">
+              <h3 className="text-sm font-bold uppercase tracking-wide text-white truncate">
+                {bolge} · Tarım Analizi
+              </h3>
+              <button onClick={() => setDetay(false)} className="p-1.5 rounded hover:bg-white/10">
+                <X className="h-5 w-5 text-white" />
+              </button>
+            </div>
+            <div className="p-5">
+              <p className="text-sm text-slate-600 leading-relaxed whitespace-pre-line">{analiz}</p>
+              <div className="mt-4 flex items-center gap-3">
+                <span
+                  className={`nums rounded px-2 py-1 text-xs font-extrabold ${
+                    puan >= 80 ? 'bg-loss text-white' : puan >= 60 ? 'bg-[#D35400] text-white' : puan >= 40 ? 'bg-amber-500 text-white' : 'bg-gain text-white'
+                  }`}
+                >
+                  {puan}
+                </span>
+                <p className="text-[11px] text-slate-400">Risk endeksi / 100</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

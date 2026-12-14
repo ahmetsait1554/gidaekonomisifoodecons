@@ -414,6 +414,7 @@ export const IKLIM_HARITA_AYAR_ANAHTARI = 'iklim_riski_haritasi';
 export interface IklimRiskBolgesi {
   bolge: string;
   puan: number;
+  analiz?: string;
 }
 
 export async function fetchIklimRiskBolgeleri(): Promise<IklimRiskBolgesi[] | null> {
@@ -430,7 +431,11 @@ export async function fetchIklimRiskBolgeleri(): Promise<IklimRiskBolgesi[] | nu
     return parsed
       .map((p) => {
         const o = p as Record<string, unknown>;
-        return { bolge: String(o.bolge ?? '').trim(), puan: Number(o.puan) };
+        return {
+          bolge: String(o.bolge ?? '').trim(),
+          puan: Number(o.puan),
+          analiz: typeof o.analiz === 'string' ? o.analiz : '',
+        };
       })
       .filter((b) => b.bolge && Number.isFinite(b.puan));
   } catch {

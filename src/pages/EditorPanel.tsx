@@ -4,7 +4,7 @@ import {
   ArrowLeft, Plus, Pencil, Trash2, Eye, EyeOff, LogOut, Newspaper,
   Loader2, ImagePlus, BarChart3, Quote as QuoteIcon, Type, Check, X,
   CalendarDays, AlertTriangle, Save, StickyNote, TrendingUp, Share2, Settings, RefreshCw,
-  Megaphone, Film, ImageIcon, Bookmark, FlaskConical, Droplets,
+  Megaphone, Film, ImageIcon, Bookmark, FlaskConical, Droplets, FileText,
 } from 'lucide-react';
 import {
   AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
@@ -1230,6 +1230,7 @@ function BuildHookAyarlari() {
 
 function IklimHaritasiAyarlari() {
   const [bolgeler, setBolgeler] = useState<IklimRiskBolgesi[] | null>(null);
+  const [detayIdx, setDetayIdx] = useState<number | null>(null);
   const [kaydediliyor, setKaydediliyor] = useState(false);
   const [mesaj, setMesaj] = useState(false);
   const [hata, setHata] = useState<string | null>(null);
@@ -1251,11 +1252,12 @@ function IklimHaritasiAyarlari() {
     );
   }
 
-  const degistir = (i: number, alan: 'bolge' | 'puan', deger: string) => {
+  const degistir = (i: number, alan: 'bolge' | 'puan' | 'analiz', deger: string) => {
     setBolgeler((bs) => {
       if (!bs) return bs;
       const kopya = [...bs];
       if (alan === 'bolge') kopya[i] = { ...kopya[i], bolge: deger };
+      else if (alan === 'analiz') kopya[i] = { ...kopya[i], analiz: deger };
       else {
         const n = Number(deger);
         kopya[i] = { ...kopya[i], puan: Number.isFinite(n) ? Math.max(0, Math.min(100, Math.round(n))) : 0 };
@@ -1276,7 +1278,11 @@ function IklimHaritasiAyarlari() {
     try {
       await saveIklimRiskBolgeleri(
         bolgeler
-          .map((b) => ({ bolge: b.bolge.trim(), puan: Math.max(0, Math.min(100, Math.round(b.puan))) }))
+          .map((b) => ({
+            bolge: b.bolge.trim(),
+            puan: Math.max(0, Math.min(100, Math.round(b.puan))),
+            analiz: (b.analiz ?? '').trim(),
+          }))
           .filter((b) => b.bolge),
       );
       setMesaj(true);
@@ -1300,6 +1306,14 @@ function IklimHaritasiAyarlari() {
         </p>
         {bolgeler.map((b, i) => (
           <div key={i} className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setDetayIdx(i)}
+              title="Detaylı analiz ve risk açıklaması"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-600 hover:bg-navy-900 hover:text-white transition-colors"
+            >
+              <FileText className="h-4 w-4" />
+            </button>
             <input
               value={b.bolge}
               onChange={(e) => degistir(i, 'bolge', e.target.value)}
@@ -1318,7 +1332,11 @@ function IklimHaritasiAyarlari() {
             />
             <button
               type="button"
-              onClick={() => setBolgeler((bs) => (bs ? bs.filter((_, j) => j !== i) : bs))}
+              onClick={() => {
+                if (window.confirm(`"${b.bolge || 'İsimsiz bölge'}" haritadan kaldırılacak. Onaylıyor musunuz?`)) {
+                  setBolgeler((bs) => (bs ? bs.filter((_, j) => j !== i) : bs));
+                }
+              }}
               title="Bölgeyi kaldır"
               className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-600 hover:bg-loss hover:text-white transition-colors"
             >
@@ -1348,6 +1366,63 @@ function IklimHaritasiAyarlari() {
           Kaydet
         </button>
       </form>
+      {detayIdx !== null && bolgeler[detayIdx] && (
+        <BolgeDetayModali
+          bolge={bolgeler[detayIdx]}
+          onAnalizDegistir={(metin) => degistir(detayIdx, 'analiz', metin)}
+          onKapat={() => setDetayIdx(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+function BolgeDetayModali({
+  bolge, onAnalizDegistir, onKapat,
+}: {
+  bolge: IklimRiskBolgesi;
+  onAnalizDegistir: (metin: string) => void;
+  onKapat: () => void;
+}) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-navy-900/60" onClick={onKapat} />
+      <div className="relative w-full max-w-xl rounded-lg bg-white shadow-xl">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-[#E2E8F0] bg-navy-900 rounded-t-lg">
+          <h3 className="text-sm font-bold uppercase tracking-wide text-white truncate">
+            {bolge.bolge || 'İsimsiz Bölge'} · Detaylı Analiz
+          </h3>
+          <button onClick={onKapat} className="p-1.5 rounded hover:bg-white/10">
+            <X className="h-5 w-5 text-white" />
+          </button>
+        </div>
+        <div className="p-5 space-y-4">
+          <div className="flex items-center gap-3">
+            <span
+              className={`nums rounded px-2 py-1 text-xs font-extrabold ${
+                bolge.puan >= 80 ? 'bg-loss text-white' : bolge.puan >= 60 ? 'bg-[#D35400] text-white' : bolge.puan >= 40 ? 'bg-amber-500 text-white' : 'bg-gain text-white'
+              }`}
+            >
+              {bolge.puan}
+            </span>
+            <p className="text-xs text-slate-500 leading-relaxed">
+              Bu bölge için detaylı tarım analizi ve risk açıklaması girin. Metin, haritadaki bölge kartına
+              tıklandığında ziyaretçilere gösterilir.
+            </p>
+          </div>
+          <textarea
+            rows={8}
+            value={bolge.analiz ?? ''}
+            onChange={(e) => onAnalizDegistir(e.target.value)}
+            placeholder="Örn: Bölgede sürekli kuraklık nedeniyle buğday verimi son üç yılda %12 azaldı. Sulama altyapısı yatırımları..."
+            className={inputCls()}
+            maxLength={4000}
+          />
+          <p className="text-[11px] text-slate-400">
+            Değişiklikler sayfanın altındaki "Kaydet" düğmesiyle kalıcı hale gelir.
+          </p>
+        </div>
+      </div>
     </div>
   );
 }
