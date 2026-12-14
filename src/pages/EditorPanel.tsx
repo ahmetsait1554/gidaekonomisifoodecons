@@ -4,11 +4,12 @@ import {
   ArrowLeft, Plus, Pencil, Trash2, Eye, EyeOff, LogOut, Newspaper,
   Loader2, ImagePlus, BarChart3, Quote as QuoteIcon, Type, Check, X,
   CalendarDays, AlertTriangle, Save, StickyNote, TrendingUp, Share2, Settings, RefreshCw,
+  Megaphone, Film, ImageIcon, GripVertical,
 } from 'lucide-react';
 import {
   AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
 } from 'recharts';
-import { supabase, DbArticle, DbSupport, DbCriticalDate, DbMarketNote, DbMarketDipnot, GorselDogrulamaHatasi, fetchAllArticles, fetchSupports, fetchCriticalDates, fetchMarketNotes, addMarketNote, deleteMarketNote, fetchMarketDipnots, addMarketDipnot, deleteMarketDipnot, uploadNewsImage, fetchSocialLinks, saveSocialLinks, deleteSocialLink, fetchBuildHookUrl, saveBuildHookUrl, tetikleNetlifyBuild } from '@/lib/supabase';
+import { supabase, DbArticle, DbSupport, DbCriticalDate, DbMarketNote, DbMarketDipnot, DbPlacementBlock, BlokTuru, BlokKonumu, GorselDogrulamaHatasi, fetchAllArticles, fetchSupports, fetchCriticalDates, fetchMarketNotes, addMarketNote, deleteMarketNote, fetchMarketDipnots, addMarketDipnot, deleteMarketDipnot, fetchPlacementBlocks, uploadNewsImage, fetchSocialLinks, saveSocialLinks, deleteSocialLink, fetchBuildHookUrl, saveBuildHookUrl, tetikleNetlifyBuild } from '@/lib/supabase';
 import { useAuth } from '@/lib/AuthContext';
 
 const bolumler = [
@@ -116,7 +117,7 @@ async function tetikleNetlifyBuildDenetimli() {
 export default function EditorPanel() {
   const { user, profile, loading } = useAuth();
   const navigate = useNavigate();
-  const [sekme, setSekme] = useState<'haberler' | 'destekler' | 'tarihler' | 'notlar' | 'dipnot' | 'sosyal' | 'ayarlar'>('haberler');
+  const [sekme, setSekme] = useState<'haberler' | 'destekler' | 'tarihler' | 'notlar' | 'dipnot' | 'sosyal' | 'bloklar' | 'ayarlar'>('haberler');
   const [haberler, setHaberler] = useState<DbArticle[]>([]);
   const [yukleniyor, setYukleniyor] = useState(true);
   const [hata, setHata] = useState<string | null>(null);
@@ -247,6 +248,7 @@ export default function EditorPanel() {
               { k: 'notlar', label: 'Piyasalar Notları', icon: StickyNote },
               { k: 'dipnot', label: 'Kazananlar/Kaybedenler Dipnotu', icon: TrendingUp },
               { k: 'sosyal', label: 'Sosyal Medya Ayarları', icon: Share2 },
+              { k: 'bloklar', label: 'Haber İçi Bloklar', icon: Megaphone },
               { k: 'ayarlar', label: 'Ayarlar', icon: Settings },
             ] as const).map((t) => (
               <button
@@ -336,6 +338,7 @@ export default function EditorPanel() {
           {sekme === 'notlar' && <NotlarYonetim />}
           {sekme === 'dipnot' && <DipnotYonetim />}
           {sekme === 'sosyal' && <SosyalMedyaYonetim />}
+          {sekme === 'bloklar' && <BloklarYonetim />}
           {sekme === 'ayarlar' && <AyarlarYonetim />}
         </>
       )}
@@ -1545,6 +1548,366 @@ function TarihForm({
             <Label className="!text-[11px] !uppercase !tracking-wider !text-navy-900">Tarih</Label>
             <input type="date" value={form.due_date} onChange={(e) => setForm({ ...form, due_date: e.target.value })} className={inputCls()} />
           </div>
+        </div>
+        <div className="flex items-center gap-3 border-t border-[#E2E8F0] pt-4">
+          <button type="submit" disabled={kaydediliyor} className="flex items-center gap-2 rounded-md bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark disabled:opacity-60">
+            {kaydediliyor ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+            Kaydet
+          </button>
+          <button type="button" onClick={onIptal} className="text-sm font-medium text-slate-500 hover:text-navy-900">
+            Vazgeç
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+const BLOK_KONUMLARI: { value: BlokKonumu; label: string }[] = [
+  { value: 'haber-ustu', label: 'Haberin Üstü' },
+  { value: 'haber-ortasi', label: 'Haberin Ortası' },
+  { value: 'haber-sonu', label: 'Haberin Sonu' },
+  { value: 'kenar', label: 'Sağ Kenar (Liste Altı)' },
+];
+
+const YOUTUBE_DESEN = /(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([\w-]{11})/;
+
+function youtubeGomUrl(url: string): string {
+  const m = url.match(YOUTUBE_DESEN);
+  return m ? `https://www.youtube.com/embed/${m[1]}` : url;
+}
+
+function BloklarYonetim() {
+  const [bloklar, setBloklar] = useState<DbPlacementBlock[]>([]);
+  const [yukleniyor, setYukleniyor] = useState(true);
+  const [duzenlenen, setDuzenlenen] = useState<DbPlacementBlock | 'yeni' | null>(null);
+
+  const yukle = useCallback(async () => {
+    setYukleniyor(true);
+    const data = await fetchPlacementBlocks().catch(() => []);
+    setBloklar(data);
+    setYukleniyor(false);
+  }, []);
+
+  useEffect(() => {
+    yukle();
+  }, [yukle]);
+
+  const aktiflikTasi = async (b: DbPlacementBlock) => {
+    await supabase.from('placement_blocks').update({ active: !b.active }).eq('id', b.id);
+    yukle();
+  };
+
+  const sil = async (b: DbPlacementBlock) => {
+    if (!window.confirm(`"${b.title || 'İsimsiz blok'}" kalıcı olarak silinecek. Onaylıyor musunuz?`)) return;
+    await supabase.from('placement_blocks').delete().eq('id', b.id);
+    yukle();
+  };
+
+  return duzenlenen ? (
+    <BlokForm
+      mevcut={duzenlenen === 'yeni' ? null : duzenlenen}
+      onKaydet={() => {
+        setDuzenlenen(null);
+        yukle();
+      }}
+      onIptal={() => setDuzenlenen(null)}
+    />
+  ) : (
+    <div className="bg-white rounded-lg border border-[#E2E8F0] overflow-hidden">
+      <div className="flex items-center justify-between px-5 py-4 border-b border-[#E2E8F0] bg-navy-900">
+        <div className="flex items-center gap-2">
+          <Megaphone className="h-4 w-4 text-brand" />
+          <h2 className="text-sm font-bold uppercase tracking-wide text-white">Haber İçi Bloklar</h2>
+        </div>
+        <button
+          onClick={() => setDuzenlenen('yeni')}
+          className="flex items-center gap-1.5 rounded-md bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-dark"
+        >
+          <Plus className="h-3.5 w-3.5" /> Yeni Blok
+        </button>
+      </div>
+      <p className="px-5 py-3 text-xs text-slate-500 leading-relaxed border-b border-[#E2E8F0] bg-slate-50">
+        Görsel veya video blokları haber okuma sayfasında seçtiğiniz konumda görünür.
+        Linke yönlendirme adresi girerseniz blok, o adrese tıklanabilir bir kutu gibi davranır.
+      </p>
+      {yukleniyor ? (
+        <div className="flex justify-center py-12 text-slate-300">
+          <Loader2 className="h-6 w-6 animate-spin" />
+        </div>
+      ) : bloklar.length === 0 ? (
+        <p className="px-5 py-10 text-center text-sm text-slate-400">
+          Henüz blok yok. "Yeni Blok" ile bir görsel veya video ekleyin.
+        </p>
+      ) : (
+        <ul className="divide-y divide-[#E2E8F0]">
+          {bloklar.map((b) => (
+            <li key={b.id} className="flex items-center gap-4 px-5 py-4">
+              <div className="w-20 h-12 shrink-0 rounded-md overflow-hidden bg-slate-100 flex items-center justify-center">
+                {b.kind === 'gorsel' ? (
+                  <img src={b.media_url} alt="" className="h-full w-full object-cover" />
+                ) : (
+                  <Film className="h-5 w-5 text-slate-400" />
+                )}
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="rounded px-1.5 py-0.5 text-[10px] font-bold uppercase bg-navy-100 text-navy-800">
+                    {b.kind === 'gorsel' ? 'Görsel' : 'Video'}
+                  </span>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-brand">
+                    {BLOK_KONUMLARI.find((k) => k.value === b.placement)?.label ?? b.placement}
+                  </span>
+                  <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${b.active ? 'bg-green-100 text-gain' : 'bg-slate-100 text-slate-500'}`}>
+                    {b.active ? 'Aktif' : 'Kapalı'}
+                  </span>
+                </div>
+                <p className="text-sm font-bold text-navy-900 leading-snug truncate">
+                  {b.title || 'İsimsiz blok'}
+                </p>
+                {b.link_url && <p className="text-xs text-slate-400 truncate nums">{b.link_url}</p>}
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  onClick={() => aktiflikTasi(b)}
+                  title={b.active ? 'Kapat' : 'Aktifleştir'}
+                  className={`flex h-9 w-9 items-center justify-center rounded-md transition-colors ${
+                    b.active ? 'bg-green-50 text-gain hover:bg-green-100' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
+                  }`}
+                >
+                  {b.active ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+                </button>
+                <button
+                  onClick={() => setDuzenlenen(b)}
+                  title="Düzenle"
+                  className="flex h-9 w-9 items-center justify-center rounded-md bg-slate-100 text-slate-600 hover:bg-navy-900 hover:text-white transition-colors"
+                >
+                  <Pencil className="h-4 w-4" />
+                </button>
+                <button
+                  onClick={() => sil(b)}
+                  title="Sil"
+                  className="flex h-9 w-9 items-center justify-center rounded-md bg-slate-100 text-slate-600 hover:bg-loss hover:text-white transition-colors"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function BlokForm({
+  mevcut, onKaydet, onIptal,
+}: {
+  mevcut: DbPlacementBlock | null;
+  onKaydet: () => void;
+  onIptal: () => void;
+}) {
+  const [form, setForm] = useState<{
+    kind: BlokTuru;
+    title: string;
+    media_url: string;
+    link_url: string;
+    placement: BlokKonumu;
+    sort_order: number;
+    active: boolean;
+  }>({
+    kind: mevcut?.kind ?? 'gorsel',
+    title: mevcut?.title ?? '',
+    media_url: mevcut?.media_url ?? '',
+    link_url: mevcut?.link_url ?? '',
+    placement: mevcut?.placement ?? 'haber-ortasi',
+    sort_order: mevcut?.sort_order ?? 0,
+    active: mevcut?.active ?? true,
+  });
+  const [gorselYukleniyor, setGorselYukleniyor] = useState(false);
+  const [kaydediliyor, setKaydediliyor] = useState(false);
+  const [hata, setHata] = useState<string | null>(null);
+
+  const gorselYukle = async (file: File) => {
+    setGorselYukleniyor(true);
+    setHata(null);
+    try {
+      const url = await uploadNewsImage(file);
+      setForm((f) => ({ ...f, media_url: url }));
+    } catch (e) {
+      if (e instanceof GorselDogrulamaHatasi) {
+        setHata(e.message);
+      } else {
+        console.error('Görsel yükleme hatası:', e);
+        setHata('Görsel yüklenemedi. Lütfen tekrar deneyin.');
+      }
+    } finally {
+      setGorselYukleniyor(false);
+    }
+  };
+
+  const kaydet = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!form.media_url.trim()) {
+      setHata(form.kind === 'gorsel' ? 'Görsel yükleyin veya görsel adresi girin.' : 'Video adresi girin.');
+      return;
+    }
+    setKaydediliyor(true);
+    const kayit = {
+      kind: form.kind,
+      title: form.title.trim(),
+      media_url: form.media_url.trim(),
+      link_url: form.link_url.trim(),
+      placement: form.placement,
+      sort_order: Number(form.sort_order) || 0,
+      active: form.active,
+    };
+    const { error } = mevcut
+      ? await supabase.from('placement_blocks').update(kayit).eq('id', mevcut.id)
+      : await supabase.from('placement_blocks').insert(kayit);
+    setKaydediliyor(false);
+    if (error) {
+      console.error('Blok kaydedilemedi:', error);
+      setHata('Blok kaydedilemedi. Lütfen alanları kontrol edip tekrar deneyin.');
+      return;
+    }
+    onKaydet();
+  };
+
+  return (
+    <div className="bg-white rounded-lg border border-[#E2E8F0] overflow-hidden">
+      <div className="flex items-center justify-between px-5 py-4 border-b border-[#E2E8F0] bg-navy-900">
+        <h2 className="text-sm font-bold uppercase tracking-wide text-white">
+          {mevcut ? 'Bloku Düzenle' : 'Yeni Blok'}
+        </h2>
+        <button onClick={onIptal} className="p-1.5 rounded hover:bg-white/10">
+          <X className="h-5 w-5 text-white" />
+        </button>
+      </div>
+      <form onSubmit={kaydet} className="p-5 lg:p-6 space-y-5">
+        {hata && <div className="rounded-md bg-red-50 border border-red-200 px-4 py-3 text-sm text-loss">{hata}</div>}
+        <div>
+          <Label>Blok Türü</Label>
+          <div className="grid grid-cols-2 gap-2">
+            {([
+              { v: 'gorsel', label: 'Görsel', icon: ImageIcon },
+              { v: 'video', label: 'Video', icon: Film },
+            ] as const).map((t) => (
+              <button
+                key={t.v}
+                type="button"
+                onClick={() => setForm((f) => ({ ...f, kind: t.v, media_url: '' }))}
+                className={`flex items-center justify-center gap-2 rounded-md border px-3 py-2.5 text-sm font-semibold transition-colors ${
+                  form.kind === t.v
+                    ? 'border-brand bg-orange-50 text-brand-dark'
+                    : 'border-[#E2E8F0] text-slate-600 hover:border-brand'
+                }`}
+              >
+                <t.icon className="h-4 w-4" /> {t.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div>
+          <Label>
+            {form.kind === 'gorsel' ? 'Görsel' : 'Video Adresi (YouTube linki veya doğrudan video URL’si)'} *
+          </Label>
+          {form.kind === 'gorsel' ? (
+            form.media_url ? (
+              <div className="relative rounded-md overflow-hidden border border-[#E2E8F0] aspect-video mb-2 group">
+                <img src={form.media_url} alt="" className="h-full w-full object-cover" />
+                <button
+                  type="button"
+                  onClick={() => setForm((f) => ({ ...f, media_url: '' }))}
+                  className="absolute top-2 right-2 flex h-8 w-8 items-center justify-center rounded-md bg-navy-900/80 text-white opacity-0 group-hover:opacity-100 transition-opacity"
+                  title="Görseli kaldır"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+            ) : (
+              <label className="flex flex-col items-center justify-center gap-2 rounded-md border-2 border-dashed border-[#E2E8F0] py-8 cursor-pointer hover:border-brand hover:bg-orange-50/40 transition-colors">
+                {gorselYukleniyor ? (
+                  <Loader2 className="h-6 w-6 animate-spin text-brand" />
+                ) : (
+                  <>
+                    <ImagePlus className="h-6 w-6 text-slate-400" />
+                    <span className="text-xs text-slate-500">Görsel yüklemek için tıklayın</span>
+                  </>
+                )}
+                <input type="file" accept="image/*" className="hidden" onChange={(e) => e.target.files?.[0] && gorselYukle(e.target.files[0])} />
+              </label>
+            )
+          ) : (
+            <input
+              value={form.media_url}
+              onChange={(e) => setForm((f) => ({ ...f, media_url: e.target.value }))}
+              placeholder="https://www.youtube.com/watch?v=..."
+              className={inputCls()}
+              type="url"
+            />
+          )}
+        </div>
+        <div>
+          <Label>Başlık / Alt Yazı</Label>
+          <input
+            value={form.title}
+            onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
+            placeholder="Blok altında gösterilecek kısa yazı (isteğe bağlı)"
+            className={inputCls()}
+            maxLength={200}
+          />
+        </div>
+        <div>
+          <Label>Linke Yönlendirme Adresi</Label>
+          <input
+            value={form.link_url}
+            onChange={(e) => setForm((f) => ({ ...f, link_url: e.target.value }))}
+            placeholder="https://... (boş bırakırsanız tıklanamaz)"
+            className={inputCls()}
+            type="url"
+          />
+          <p className="text-[11px] text-slate-400 mt-1.5 leading-relaxed">
+            Görsel bloklarda bu adres girilirse görselin tamamı tıklanabilir hale gelir.
+          </p>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <div className="sm:col-span-2">
+            <Label>Konumu</Label>
+            <select
+              value={form.placement}
+              onChange={(e) => setForm((f) => ({ ...f, placement: e.target.value as BlokKonumu }))}
+              className={inputCls()}
+            >
+              {BLOK_KONUMLARI.map((k) => (
+                <option key={k.value} value={k.value}>{k.label}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <Label>Sıra</Label>
+            <input
+              type="number"
+              value={form.sort_order}
+              onChange={(e) => setForm((f) => ({ ...f, sort_order: Number(e.target.value) || 0 }))}
+              className={inputCls()}
+            />
+          </div>
+        </div>
+        <div>
+          <Label>Durum</Label>
+          <button
+            type="button"
+            onClick={() => setForm((f) => ({ ...f, active: !f.active }))}
+            className={`flex w-full items-center justify-center gap-2 rounded-md border px-3 py-2.5 text-sm font-semibold transition-colors ${
+              form.active
+                ? 'border-green-300 bg-green-50 text-gain'
+                : 'border-[#E2E8F0] text-slate-600 hover:border-brand'
+            }`}
+          >
+            {form.active ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+            {form.active ? 'Aktif (sitede görünür)' : 'Kapalı (gizli)'}
+          </button>
         </div>
         <div className="flex items-center gap-3 border-t border-[#E2E8F0] pt-4">
           <button type="submit" disabled={kaydediliyor} className="flex items-center gap-2 rounded-md bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark disabled:opacity-60">

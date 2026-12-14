@@ -9,8 +9,8 @@ import { AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, Cart
 import Sidebar from '@/components/Sidebar';
 import { CategoryBadge } from '@/components/shared';
 import {
-  supabase, DbArticle, DbComment, DbMarketNote, fetchArticleById, fetchComments, postComment,
-  deleteComment, incrementView, bolumAdi, fetchPublished, fetchMarketNotes,
+  supabase, DbArticle, DbComment, DbMarketNote, DbPlacementBlock, fetchArticleById, fetchComments, postComment,
+  deleteComment, incrementView, bolumAdi, fetchPublished, fetchMarketNotes, fetchActivePlacementBlocks,
 } from '@/lib/supabase';
 import { useAuth } from '@/lib/AuthContext';
 import { useSeo } from '@/lib/useSeo';
@@ -60,6 +60,65 @@ const PIE_COLORS = ['#E67E22', '#132238', '#16A34A', '#D35400', '#64748b', '#94A
 
 function yorumZamani(t: string): string {
   return new Date(t).toLocaleString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+const YOUTUBE_DESEN = /(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([\w-]{11})/;
+
+function youtubeGomUrl(url: string): string {
+  const m = url.match(YOUTUBE_DESEN);
+  return m ? `https://www.youtube.com/embed/${m[1]}` : url;
+}
+
+function BlokGovde({ blok }: { blok: DbPlacementBlock }) {
+  const icerik = blok.kind === 'video' ? (
+    <div className="aspect-video w-full overflow-hidden rounded-lg bg-navy-900">
+      <iframe
+        src={youtubeGomUrl(blok.media_url)}
+        title={blok.title || 'Video'}
+        className="h-full w-full"
+        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+        allowFullScreen
+        loading="lazy"
+      />
+    </div>
+  ) : (
+    <img src={blok.media_url} alt={blok.title || ''} className="w-full rounded-lg object-cover" loading="lazy" />
+  );
+
+  const tiklanabilir = blok.kind === 'gorsel' && blok.link_url;
+  return (
+    <figure className="my-6">
+      {tiklanabilir ? (
+        <a href={blok.link_url} target="_blank" rel="noopener noreferrer">
+          {icerik}
+        </a>
+      ) : (
+        icerik
+      )}
+      {blok.title && (
+        <figcaption className="mt-2 text-xs text-slate-400 text-center">{blok.title}</figcaption>
+      )}
+    </figure>
+  );
+}
+
+function HaberBloklari({ konum }: { konum: 'haber-ustu' | 'haber-ortasi' | 'haber-sonu' | 'kenar' }) {
+  const [bloklar, setBloklar] = useState<DbPlacementBlock[]>([]);
+
+  useEffect(() => {
+    fetchActivePlacementBlocks()
+      .then((bs) => setBloklar(bs.filter((b) => b.placement === konum)))
+      .catch(() => setBloklar([]));
+  }, [konum]);
+
+  if (bloklar.length === 0) return null;
+  return (
+    <>
+      {bloklar.map((b) => (
+        <BlokGovde key={b.id} blok={b} />
+      ))}
+    </>
+  );
 }
 
 export default function NewsDetail() {
@@ -260,6 +319,8 @@ function HaberIcerik({
                   </p>
                 )}
 
+                <HaberBloklari konum="haber-ustu" />
+
                 {a.body.map((s, i) => (
                   <section key={i} className="mb-8">
                     {s.heading && (
@@ -358,8 +419,14 @@ function HaberIcerik({
                         </footer>
                       </blockquote>
                     )}
+
+                    {i === Math.floor((a.body.length - 1) / 2) && (
+                      <HaberBloklari konum="haber-ortasi" />
+                    )}
                   </section>
                 ))}
+
+                <HaberBloklari konum="haber-sonu" />
 
                 {/* Paylaşım */}
                 <div className="flex items-center gap-2 py-5 border-t border-[#E2E8F0]">
@@ -458,6 +525,7 @@ function HaberIcerik({
           <div className="xl:col-span-3">
             <div className="xl:sticky xl:top-24 space-y-6 max-h-[calc(100vh-7rem)] overflow-y-auto">
               <Sidebar />
+              <HaberBloklari konum="kenar" />
               {notlar.length > 0 && (
                 <div className="bg-white rounded-lg border border-[#E2E8F0] overflow-hidden">
                   <div className="flex items-center gap-2 px-5 py-4 border-b border-[#E2E8F0]">

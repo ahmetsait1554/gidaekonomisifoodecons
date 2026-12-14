@@ -66,6 +66,12 @@
     <priority>0.3</priority>
   </url>
   <url>
+    <loc>https://gidaekonomisi.com/#/haber-okuma/0bedc7f4-a35e-444f-88b7-ceb81531e03e</loc>
+    <lastmod>2026-12-14</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
     <loc>https://gidaekonomisi.com/#/haber-okuma/56fe0f0e-16b2-4535-952a-a57d6d8c5d08</loc>
     <lastmod>2026-12-10</lastmod>
     <changefreq>weekly</changefreq>
@@ -79,12 +85,6 @@
   </url>
   <url>
     <loc>https://gidaekonomisi.com/#/haber-okuma/8c26968c-7af4-4afc-a795-acfbf6c7ab54</loc>
-    <lastmod>2026-12-08</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.6</priority>
-  </url>
-  <url>
-    <loc>https://gidaekonomisi.com/#/haber-okuma/0bedc7f4-a35e-444f-88b7-ceb81531e03e</loc>
     <lastmod>2026-12-08</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
@@ -168,4 +168,4 @@
     <priority>0.6</priority>
   </url>
 </urlset>
-<!-- 17 haber, 13 statik sayfa; üretim: 2026-12-13 -->
+<!-- 17 haber, 13 statik sayfa; üretim: 2026-12-14 -->

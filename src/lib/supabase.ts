@@ -334,3 +334,39 @@ export async function tetikleNetlifyBuild(hookUrl: string): Promise<void> {
   const res = await fetch(hookUrl.trim(), { method: 'POST' });
   if (!res.ok) throw new Error(`Netlify build hook ${res.status} döndürdü.`);
 }
+
+export type BlokTuru = 'gorsel' | 'video';
+export type BlokKonumu = 'haber-ustu' | 'haber-ortasi' | 'haber-sonu' | 'kenar';
+
+export interface DbPlacementBlock {
+  id: string;
+  kind: BlokTuru;
+  title: string;
+  media_url: string;
+  link_url: string;
+  placement: BlokKonumu;
+  sort_order: number;
+  active: boolean;
+  created_at: string;
+}
+
+export async function fetchPlacementBlocks(): Promise<DbPlacementBlock[]> {
+  const { data, error } = await supabase
+    .from('placement_blocks')
+    .select('*')
+    .order('sort_order', { ascending: true })
+    .order('created_at', { ascending: true });
+  if (error) throw error;
+  return (data ?? []) as DbPlacementBlock[];
+}
+
+export async function fetchActivePlacementBlocks(): Promise<DbPlacementBlock[]> {
+  const { data, error } = await supabase
+    .from('placement_blocks')
+    .select('*')
+    .eq('active', true)
+    .order('sort_order', { ascending: true })
+    .order('created_at', { ascending: true });
+  if (error) throw error;
+  return (data ?? []) as DbPlacementBlock[];
+}
