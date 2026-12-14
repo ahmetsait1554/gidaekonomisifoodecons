@@ -19,15 +19,15 @@
 - News sections (Turkish): Manşet, Gündem, Piyasalar, Analiz, Gastro Ekonomi, Global, İklim Adaptasyonu.
 - Brand mark: minimalist flat vector icon — golden wheat stalk curving behind three vertical bars (dark navy, green, warm mustard gold) with rising green arrow; no text. Shared SVG as favicon/app icon/logo glyph; "GıdaEkonomisi" wordmark as text.
 - Brand palette: dark navy `#0B1F3A`, forest green `#1E7E34`, mustard gold `#D99B26`, white. Flat 2D, no gradients/shadows.
-- Components: news cards, section feeds, editor panel (haberler, destekler, tarihler, Ayarlar, sosyal medya ayarları, "Kazananlar/Kaybedenler Dipnotu", haber içi bloklar), auth screens, market data page with winners/losers list.
+- Components: news cards, section feeds, editor panel (haberler, destekler, tarihler, Ayarlar, sosyal medya ayarları, "Kazananlar/Kaybedenler Dipnotu", haber içi bloklar, İklim Haritası), auth screens, market data page with winners/losers list.
 - Editor form: image upload (cloud), chart builder (label-value rows, live preview), text size toggle (Normal/Büyük), section selector, article sections, quote block.
 - In-article blocks: editor-managed blocks on article pages; "Görüneceği Bülten" scope ("Tüm bültenler" default or specific section); scope badges in block list.
-- Date-range scheduling for in-article blocks (added): "Yayın Tarihi Aralığı" fields with start/end datetime pickers; open-ended both ways allowed; expired/future-dated blocks auto-hidden even when active; block list shows short range label (e.g. "14 Ara – 21 Ara"); `blokYayindaMi` helper used on article page and in panel.
+- Date-range scheduling for in-article blocks: "Yayın Tarihi Aralığı" start/end datetime pickers; open-ended both ways allowed; expired/future-dated blocks auto-hidden even when active; short range label in block list; `blokYayindaMi` helper used on article page and panel.
 - Comments: logged-in users see trash icon on own comments; guests none; editors can delete any.
 - Navbar: logo, section links, search box only. Editor access exclusively in footer: "Editör Paneli" link under copyright; sign-out inside panel.
 - Footer social icons (Twitter/X, LinkedIn, Instagram, YouTube) render dynamically from DB — only non-empty links appear; open in new tab.
 - Kurumsal hub page ("Biz Kimiz", "Misyon/Vizyon" + selection cards); sub-pages: `/kurumsal/sikca-sorulan-sorular`, `/kurumsal/yayin-ilkeleri`, `/kurumsal/kullanim-kosullari`. Shared page-title component for list-style pages.
-- Editor "Ayarlar" tab: "Netlify Build Hook URL" field + "Kaydet", plus "Şimdi Yeniden Derle" manual trigger.
+- Editor "Ayarlar" tab: Netlify Build Hook URL field, manual rebuild trigger, and "İklim Riski ve Gıda Güvenliği Haritası" card (region name + risk score rows, add/delete rows, Kaydet; Droplets icon). Risk score colors auto-assigned: 80+ red, 60–79 orange, 40–59 amber, <40 green. Map on Sustainability page reads from DB setting; falls back to built-in sample regions if unset/invalid — never blank.
 
 ## Decisions, constraints & rationale
 
@@ -35,19 +35,22 @@
 - Database-backed news with RLS: write limited to `editor` role; drafts private; published public; images in storage bucket.
 - First registered user auto-assigned `editor` role; others promoted via manual DB update.
 - Comment deletion RLS: users delete own; editors delete any.
-- Social links: `social_links` table, public read / editor-only write; managed via "Sosyal Medya Ayarları" tab with "Kaydet" confirmation.
+- Social links: `social_links` table, public read / editor-only write; managed via "Sosyal Medya Ayarları" tab with save confirmation.
 - Winner/loser list DB-driven via editor footnote system (max 300 chars, newest active); price data may still be static.
 - Editor entry point deliberately footer-only (user requirement); navbar auth buttons removed.
 - Auth credentials removed from code; auth uses secure storage (no secrets in memory).
-- Newsletter: `reply_to: gidaekomisi@kladogram.com`; automated on first `published` transition via DB trigger → edge function; duplicate prevention via record table; secret-key auth via locked settings table; `pg_net` enabled; select must include `published` explicitly (RLS column scoping gotcha). `published_at` only set on first publish transition — legacy articles have NULL; fallbacks to `created_at`.
+- Newsletter: automated on first `published` transition via DB trigger → edge function; duplicate prevention via record table; secret-key auth via locked settings table; `pg_net` enabled; select must include `published` explicitly (RLS column scoping gotcha). `published_at` only set on first publish transition — legacy articles may have NULL; fallback to `created_at`. Reply-to: gidaekomisi@kladogram.com.
 - Turkish route naming (user requirement): `/anasayfa`, `/haber-okuma/:id`, `/sektor-haberleri`, `/piyasa-verileri`, kurumsal sub-pages. Legacy `/haber/...` redirects to `/haber-okuma/...`.
 - SEO / Google News compliance:
   - Dynamic `NewsArticle` JSON-LD on every news detail page; per-page unique title/description via SEO hook; OG + canonical tags sitewide.
   - `/anasayfa` → `/` client-side permanent redirect (optional Netlify `_redirects` 301 noted to user).
-  - News sitemap (dual mechanism): build-time Node script writes Google News XML (last 48h) to `dist/` and `public/news-sitemap.xml` — always writes even on empty DB/failure. `netlify/functions/news-sitemap.js` serves fallback (5-min cache). Empty case emits placeholder homepage `<url>`.
+  - News sitemap (dual mechanism): build-time Node script writes Google News XML (last 48h) to `dist/` and `public/news-sitemap.xml` — always writes even on empty DB/failure; Netlify function fallback (5-min cache) emits placeholder homepage `<url>` when empty.
 - Netlify Build Hook: URL stored in settings table, editor-only read/write (URL is a secret). Auto-POST on publish/unpublish, update, delete of articles; manual rebuild button too. Sitemap refresh depends on hook being configured.
-- Main sitemap: build-time generation (11 static + published articles with lastmod); refreshed via build hook.
-- In-article block scoping: DB migration added bulletin/section scope field; blocks filtered by article's section; date-range scheduling added with DB fields + panel form + display/list filtering.
+- Main sitemap: build-time generation (static pages + published articles with lastmod); refreshed via build hook.
+- In-article block scoping: DB migration added bulletin/section scope field; blocks filtered by article's section; date-range scheduling with DB fields + panel form + display/list filtering.
+- Climate risk map config stored as JSON in `site_settings`; edited via Ayarlar tab; settings-backed values need no rebuild — changes appear immediately.
+- Some source files have CRLF or mixed line endings — edits must account for that (caused failed patch matches before).
+- Panel settings tabs are single-component (`AyarlarYonetim`); new editor settings are added as cards within it.
 
 ## Open questions & assumptions
 
@@ -65,4 +68,5 @@
 - Server-side 301 for `/anasayfa` not added; revisit if needed.
 - Build hook URL not yet confirmed as configured; hook-triggered builds take a few minutes (sitemap staleness window).
 - In-article block scoping: whether block content varies per bulletin (vs. visibility filter) not yet explored.
-- Block date-range scheduling: no UI bulk-expiry or notifications for expiring blocks; timezone assumptions (local vs UTC) not yet confirmed.
+- Block date-range scheduling: no bulk-expiry UI or expiry notifications; timezone assumptions (local vs UTC) not confirmed.
+- Climate risk map: no validation of duplicate region names or out-of-range scores in editor UI yet.
