@@ -10,7 +10,7 @@ import {
   AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
 } from 'recharts';
 import {
-  supabase, DbArticle, DbSupport, DbCriticalDate, DbMarketNote, DbMarketDipnot, DbPlacementBlock, DbBlockTemplate, BlokTuru, BlokKonumu, GorselDogrulamaHatasi, IklimRiskBolgesi, fetchAllArticles, fetchSupports, fetchCriticalDates, fetchMarketNotes, addMarketNote, deleteMarketNote, fetchMarketDipnots, addMarketDipnot, deleteMarketDipnot, fetchPlacementBlocks, fetchBlockTemplates, saveBlockTemplate, deleteBlockTemplate, uploadNewsImage, fetchSocialLinks, saveSocialLinks, deleteSocialLink, fetchBuildHookUrl, saveBuildHookUrl, tetikleNetlifyBuild, fetchIklimRiskBolgeleri, saveIklimRiskBolgeleri,
+  supabase, DbArticle, DbSupport, DbCriticalDate, DbMarketNote, DbMarketDipnot, DbPlacementBlock, DbBlockTemplate, BlokTuru, BlokKonumu, GorselDogrulamaHatasi, IklimRiskBolgesi, IklimYilVerisi, fetchAllArticles, fetchSupports, fetchCriticalDates, fetchMarketNotes, addMarketNote, deleteMarketNote, fetchMarketDipnots, addMarketDipnot, deleteMarketDipnot, fetchPlacementBlocks, fetchBlockTemplates, saveBlockTemplate, deleteBlockTemplate, uploadNewsImage, fetchSocialLinks, saveSocialLinks, deleteSocialLink, fetchBuildHookUrl, saveBuildHookUrl, tetikleNetlifyBuild, fetchIklimRiskBolgeleri, saveIklimRiskBolgeleri,
 } from '@/lib/supabase';
 import { useAuth } from '@/lib/AuthContext';
 
@@ -1370,6 +1370,14 @@ function IklimHaritasiAyarlari() {
         <BolgeDetayModali
           bolge={bolgeler[detayIdx]}
           onAnalizDegistir={(metin) => degistir(detayIdx, 'analiz', metin)}
+          onIklimVeriDegistir={(veri) =>
+            setBolgeler((bs) => {
+              if (!bs) return bs;
+              const kopya = [...bs];
+              kopya[detayIdx] = { ...kopya[detayIdx], iklimVerisi: veri };
+              return kopya;
+            })
+          }
           onKapat={() => setDetayIdx(null)}
         />
       )}
@@ -1378,12 +1386,21 @@ function IklimHaritasiAyarlari() {
 }
 
 function BolgeDetayModali({
-  bolge, onAnalizDegistir, onKapat,
+  bolge, onAnalizDegistir, onIklimVeriDegistir, onKapat,
 }: {
   bolge: IklimRiskBolgesi;
   onAnalizDegistir: (metin: string) => void;
+  onIklimVeriDegistir: (veri: IklimYilVerisi[]) => void;
   onKapat: () => void;
 }) {
+  const veri = bolge.iklimVerisi ?? [];
+
+  const veriDegistir = (i: number, alan: 'yil' | 'sicaklik' | 'yagis', deger: string) => {
+    const n = Number(deger);
+    const guncel = [...veri];
+    guncel[i] = { ...guncel[i], [alan]: Number.isFinite(n) ? n : 0 };
+    onIklimVeriDegistir(guncel);
+  };
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-navy-900/60" onClick={onKapat} />
@@ -1418,6 +1435,67 @@ function BolgeDetayModali({
             className={inputCls()}
             maxLength={4000}
           />
+          <div className="border-t border-[#E2E8F0] pt-4">
+            <Label>
+              <span className="flex items-center gap-1.5">
+                <TrendingUp className="h-3.5 w-3.5 text-brand" /> Geçmiş Yıllara Ait Sıcaklık ve Yağış Verisi
+              </span>
+            </Label>
+            <p className="text-[11px] text-slate-400 mb-2 leading-relaxed">
+              Yıllık ortalama sıcaklık (°C) ve yıllık toplam yağış (mm) değerlerini girin; grafik modalda otomatik çizilir.
+            </p>
+            <div className="space-y-2">
+              {veri.map((v, i) => (
+                <div key={i} className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    value={v.yil}
+                    onChange={(e) => veriDegistir(i, 'yil', e.target.value)}
+                    placeholder="Yıl"
+                    className={inputCls('w-24 shrink-0')}
+                    aria-label="Yıl"
+                  />
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={v.sicaklik}
+                    onChange={(e) => veriDegistir(i, 'sicaklik', e.target.value)}
+                    placeholder="Sıcaklık °C"
+                    className={inputCls()}
+                    aria-label="Sıcaklık °C"
+                  />
+                  <input
+                    type="number"
+                    value={v.yagis}
+                    onChange={(e) => veriDegistir(i, 'yagis', e.target.value)}
+                    placeholder="Yağış mm"
+                    className={inputCls()}
+                    aria-label="Yağış mm"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => onIklimVeriDegistir(veri.filter((_, j) => j !== i))}
+                    title="Yılı kaldır"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-600 hover:bg-loss hover:text-white transition-colors"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                onIklimVeriDegistir([
+                  ...veri,
+                  { yil: new Date().getFullYear(), sicaklik: 0, yagis: 0 },
+                ])
+              }
+              className="mt-2 flex items-center gap-1.5 rounded-md border border-[#E2E8F0] bg-white px-3 py-2 text-xs font-semibold text-slate-600 hover:border-brand hover:text-brand"
+            >
+              <Plus className="h-3.5 w-3.5" /> Yıl Ekle
+            </button>
+          </div>
           <p className="text-[11px] text-slate-400">
             Değişiklikler sayfanın altındaki "Kaydet" düğmesiyle kalıcı hale gelir.
           </p>

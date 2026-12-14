@@ -411,10 +411,17 @@ export async function deleteBlockTemplate(id: string): Promise<void> {
 
 export const IKLIM_HARITA_AYAR_ANAHTARI = 'iklim_riski_haritasi';
 
+export interface IklimYilVerisi {
+  yil: number;
+  sicaklik: number;
+  yagis: number;
+}
+
 export interface IklimRiskBolgesi {
   bolge: string;
   puan: number;
   analiz?: string;
+  iklimVerisi?: IklimYilVerisi[];
 }
 
 export async function fetchIklimRiskBolgeleri(): Promise<IklimRiskBolgesi[] | null> {
@@ -431,10 +438,17 @@ export async function fetchIklimRiskBolgeleri(): Promise<IklimRiskBolgesi[] | nu
     return parsed
       .map((p) => {
         const o = p as Record<string, unknown>;
+        const hamVeri = Array.isArray(o.iklimVerisi) ? o.iklimVerisi : [];
         return {
           bolge: String(o.bolge ?? '').trim(),
           puan: Number(o.puan),
           analiz: typeof o.analiz === 'string' ? o.analiz : '',
+          iklimVerisi: hamVeri
+            .map((v) => {
+              const r = v as Record<string, unknown>;
+              return { yil: Number(r.yil), sicaklik: Number(r.sicaklik), yagis: Number(r.yagis) };
+            })
+            .filter((v) => Number.isFinite(v.yil) && Number.isFinite(v.sicaklik) && Number.isFinite(v.yagis)),
         };
       })
       .filter((b) => b.bolge && Number.isFinite(b.puan));

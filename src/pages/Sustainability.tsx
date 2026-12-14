@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Leaf, Calculator, ArrowRight, Droplets, Recycle, Sprout, Loader2, X } from 'lucide-react';
-import { LineChart, Line, ResponsiveContainer } from 'recharts';
-import { fetchPublished, fetchIklimRiskBolgeleri, type DbArticle, type IklimRiskBolgesi } from '@/lib/supabase';
+import { LineChart, Line, ResponsiveContainer, ComposedChart, Bar, XAxis, YAxis, Tooltip } from 'recharts';
+import { fetchPublished, fetchIklimRiskBolgeleri, type DbArticle, type IklimRiskBolgesi, type IklimYilVerisi } from '@/lib/supabase';
 
 const kpi = [
   { label: 'Karbon Ayak İzi Azalımı', deger: '-15%', aciklama: 'YTD', spark: [100, 98, 96, 93, 90, 87, 85], renk: '#16A34A' },
@@ -123,14 +123,14 @@ function IklimRiskHaritasi() {
       <p className="text-xs text-slate-400 mb-4">Bölgesel risk endeksi (0-100)</p>
       <div className="grid grid-cols-2 gap-2.5">
         {bolgeler.map((b) => (
-          <BolgeKarti key={b.bolge} bolge={b.bolge} puan={b.puan} analiz={b.analiz} />
+          <BolgeKarti key={b.bolge} bolge={b.bolge} puan={b.puan} analiz={b.analiz} iklimVerisi={b.iklimVerisi} />
         ))}
       </div>
     </div>
   );
 }
 
-function BolgeKarti({ bolge, puan, analiz }: { bolge: string; puan: number; analiz?: string }) {
+function BolgeKarti({ bolge, puan, analiz, iklimVerisi }: { bolge: string; puan: number; analiz?: string; iklimVerisi?: IklimYilVerisi[] }) {
   const [detay, setDetay] = useState(false);
   return (
     <div
@@ -168,6 +168,30 @@ function BolgeKarti({ bolge, puan, analiz }: { bolge: string; puan: number; anal
             </div>
             <div className="p-5">
               <p className="text-sm text-slate-600 leading-relaxed whitespace-pre-line">{analiz}</p>
+              {iklimVerisi && iklimVerisi.length >= 2 && (
+                <div className="mt-5">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2">
+                    Sıcaklık ve Yağış Değişimi (Yıllara Göre)
+                  </p>
+                  <div className="h-48">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <ComposedChart
+                        data={[...iklimVerisi].sort((a, b) => a.yil - b.yil).map((v) => ({ yil: v.yil, sicaklik: v.sicaklik, yagis: v.yagis }))}
+                      >
+                        <XAxis dataKey="yil" tick={{ fontSize: 11 }} stroke="#94A3B8" />
+                        <YAxis yAxisId="sicaklik" tick={{ fontSize: 11 }} stroke="#94A3B8" unit="°C" />
+                        <YAxis yAxisId="yagis" orientation="right" tick={{ fontSize: 11 }} stroke="#94A3B8" unit="mm" />
+                        <Tooltip formatter={(deger) => `${deger}`} />
+                        <Bar yAxisId="yagis" dataKey="yagis" name="Yağış" fill="#0EA5E9" radius={[3, 3, 0, 0]} />
+                        <Line yAxisId="sicaklik" type="monotone" dataKey="sicaklik" name="Sıcaklık" stroke="#E67E22" strokeWidth={2.5} dot={{ r: 3 }} />
+                      </ComposedChart>
+                    </ResponsiveContainer>
+                  </div>
+                  <p className="text-[10px] text-slate-400 mt-1">
+                    Çubuklar yıllık toplam yağışı (mm), çizgi yıllık ortalama sıcaklığı (°C) gösterir.
+                  </p>
+                </div>
+              )}
               <div className="mt-4 flex items-center gap-3">
                 <span
                   className={`nums rounded px-2 py-1 text-xs font-extrabold ${
