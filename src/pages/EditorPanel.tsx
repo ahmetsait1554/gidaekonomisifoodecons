@@ -4,12 +4,12 @@ import {
   ArrowLeft, Plus, Pencil, Trash2, Eye, EyeOff, LogOut, Newspaper,
   Loader2, ImagePlus, BarChart3, Quote as QuoteIcon, Type, Check, X,
   CalendarDays, AlertTriangle, Save, StickyNote, TrendingUp, Share2, Settings, RefreshCw,
-  Megaphone, Film, ImageIcon, GripVertical,
+  Megaphone, Film, ImageIcon, Bookmark, FlaskConical,
 } from 'lucide-react';
 import {
   AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
 } from 'recharts';
-import { supabase, DbArticle, DbSupport, DbCriticalDate, DbMarketNote, DbMarketDipnot, DbPlacementBlock, BlokTuru, BlokKonumu, GorselDogrulamaHatasi, fetchAllArticles, fetchSupports, fetchCriticalDates, fetchMarketNotes, addMarketNote, deleteMarketNote, fetchMarketDipnots, addMarketDipnot, deleteMarketDipnot, fetchPlacementBlocks, uploadNewsImage, fetchSocialLinks, saveSocialLinks, deleteSocialLink, fetchBuildHookUrl, saveBuildHookUrl, tetikleNetlifyBuild } from '@/lib/supabase';
+import { supabase, DbArticle, DbSupport, DbCriticalDate, DbMarketNote, DbMarketDipnot, DbPlacementBlock, DbBlockTemplate, BlokTuru, BlokKonumu, GorselDogrulamaHatasi, fetchAllArticles, fetchSupports, fetchCriticalDates, fetchMarketNotes, addMarketNote, deleteMarketNote, fetchMarketDipnots, addMarketDipnot, deleteMarketDipnot, fetchPlacementBlocks, fetchBlockTemplates, saveBlockTemplate, deleteBlockTemplate, uploadNewsImage, fetchSocialLinks, saveSocialLinks, deleteSocialLink, fetchBuildHookUrl, saveBuildHookUrl, tetikleNetlifyBuild } from '@/lib/supabase';
 import { useAuth } from '@/lib/AuthContext';
 
 const bolumler = [
@@ -1599,13 +1599,19 @@ function youtubeGomUrl(url: string): string {
 
 function BloklarYonetim() {
   const [bloklar, setBloklar] = useState<DbPlacementBlock[]>([]);
+  const [sablonlar, setSablonlar] = useState<DbBlockTemplate[]>([]);
   const [yukleniyor, setYukleniyor] = useState(true);
   const [duzenlenen, setDuzenlenen] = useState<DbPlacementBlock | 'yeni' | null>(null);
+  const [onizleme, setOnizleme] = useState(false);
 
   const yukle = useCallback(async () => {
     setYukleniyor(true);
-    const data = await fetchPlacementBlocks().catch(() => []);
+    const [data, sablonData] = await Promise.all([
+      fetchPlacementBlocks().catch(() => []),
+      fetchBlockTemplates().catch(() => []),
+    ]);
     setBloklar(data);
+    setSablonlar(sablonData);
     setYukleniyor(false);
   }, []);
 
@@ -1624,9 +1630,20 @@ function BloklarYonetim() {
     yukle();
   };
 
+  const sablonSil = async (s: DbBlockTemplate) => {
+    if (!window.confirm(`"${s.name}" şablonu silinecek. Onaylıyor musunuz?`)) return;
+    await deleteBlockTemplate(s.id);
+    yukle();
+  };
+
+  const [bastanSablon, setBastanSablon] = useState<DbBlockTemplate | null>(null);
+
   return duzenlenen ? (
     <BlokForm
       mevcut={duzenlenen === 'yeni' ? null : duzenlenen}
+      sablonlar={sablonlar}
+      bastanSablon={bastanSablon}
+      onSablonKaydet={() => yukle()}
       onKaydet={() => {
         setDuzenlenen(null);
         yukle();
@@ -1634,18 +1651,33 @@ function BloklarYonetim() {
       onIptal={() => setDuzenlenen(null)}
     />
   ) : (
+    <div className="space-y-5">
+      {onizleme ? (
+        <BlokOnizleme bloklar={bloklar} kapat={() => setOnizleme(false)} />
+      ) : (
     <div className="bg-white rounded-lg border border-[#E2E8F0] overflow-hidden">
       <div className="flex items-center justify-between px-5 py-4 border-b border-[#E2E8F0] bg-navy-900">
         <div className="flex items-center gap-2">
           <Megaphone className="h-4 w-4 text-brand" />
           <h2 className="text-sm font-bold uppercase tracking-wide text-white">Haber İçi Bloklar</h2>
         </div>
-        <button
-          onClick={() => setDuzenlenen('yeni')}
-          className="flex items-center gap-1.5 rounded-md bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-dark"
-        >
-          <Plus className="h-3.5 w-3.5" /> Yeni Blok
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setOnizleme(true)}
+            className="flex items-center gap-1.5 rounded-md border border-white/30 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/10"
+          >
+            <FlaskConical className="h-3.5 w-3.5" /> Önizleme
+          </button>
+          <button
+            onClick={() => {
+              setBastanSablon(null);
+              setDuzenlenen('yeni');
+            }}
+            className="flex items-center gap-1.5 rounded-md bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-dark"
+          >
+            <Plus className="h-3.5 w-3.5" /> Yeni Blok
+          </button>
+        </div>
       </div>
       <p className="px-5 py-3 text-xs text-slate-500 leading-relaxed border-b border-[#E2E8F0] bg-slate-50">
         Görsel veya video blokları haber okuma sayfasında seçtiğiniz konumda görünür.
@@ -1727,13 +1759,147 @@ function BloklarYonetim() {
         </ul>
       )}
     </div>
+      )}
+
+      {sablonlar.length > 0 && !onizleme && (
+        <div className="bg-white rounded-lg border border-[#E2E8F0] overflow-hidden">
+          <div className="flex items-center gap-2 px-5 py-4 border-b border-[#E2E8F0] bg-slate-50">
+            <Bookmark className="h-4 w-4 text-brand" />
+            <h3 className="text-sm font-bold uppercase tracking-wide text-navy-900">Kayıtlı Şablonlar</h3>
+            <span className="text-xs text-slate-400">({sablonlar.length})</span>
+          </div>
+          <ul className="divide-y divide-[#E2E8F0]">
+            {sablonlar.map((s) => (
+              <li key={s.id} className="flex items-center gap-3 px-5 py-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-bold text-navy-900 truncate">{s.name}</p>
+                  <p className="text-xs text-slate-400 truncate">
+                    {s.data.kind === 'gorsel' ? 'Görsel' : 'Video'} · {BLOK_KONUMLARI.find((k) => k.value === s.data.placement)?.label ?? s.data.placement} · {blokBolumEtiketi(s.data.section_filter)}
+                  </p>
+                </div>
+                <button
+                  onClick={() => {
+                    setBastanSablon(s);
+                    setDuzenlenen('yeni');
+                  }}
+                  className="flex items-center gap-1.5 rounded-md bg-navy-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-navy-700"
+                >
+                  <Plus className="h-3.5 w-3.5" /> Bu Şablonla Oluştur
+                </button>
+                <button
+                  onClick={() => sablonSil(s)}
+                  title="Şablonu sil"
+                  className="flex h-8 w-8 items-center justify-center rounded-md text-slate-300 hover:bg-red-50 hover:text-loss transition-colors"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function BlokOnizleme({ bloklar, kapat }: { bloklar: DbPlacementBlock[]; kapat: () => void }) {
+  const [bolum, setBolum] = useState('gundem');
+  const [tarih, setTarih] = useState(() => {
+    const d = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  });
+  const [simdilik, setSimdilik] = useState<DbPlacementBlock[]>([]);
+
+  useEffect(() => {
+    const an = new Date(tarih).getTime();
+    const gosterilen = bloklar.filter((b) =>
+      blokYayindaMi(b, an) &&
+      (!b.section_filter || b.section_filter === bolum),
+    );
+    setSimdilik(gosterilen);
+  }, [bloklar, bolum, tarih]);
+
+  const konumlar: BlokKonumu[] = ['haber-ustu', 'haber-ortasi', 'haber-sonu', 'kenar'];
+  const sim = new Date(tarih).toLocaleString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+  return (
+    <div className="bg-white rounded-lg border border-[#E2E8F0] overflow-hidden">
+      <div className="flex items-center justify-between px-5 py-4 border-b border-[#E2E8F0] bg-navy-900">
+        <div className="flex items-center gap-2">
+          <FlaskConical className="h-4 w-4 text-brand" />
+          <h2 className="text-sm font-bold uppercase tracking-wide text-white">Blok Önizleme</h2>
+        </div>
+        <button onClick={kapat} className="p-1.5 rounded hover:bg-white/10">
+          <X className="h-5 w-5 text-white" />
+        </button>
+      </div>
+      <div className="p-5 space-y-5">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <Label>Bülten (Haber Bölümü)</Label>
+            <select value={bolum} onChange={(e) => setBolum(e.target.value)} className={inputCls()}>
+              {bolumler.map((b) => (
+                <option key={b.value} value={b.value}>{b.label}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <Label>Anlık Zaman</Label>
+            <input type="datetime-local" value={tarih} onChange={(e) => setTarih(e.target.value)} className={inputCls()} />
+            <p className="text-[11px] text-slate-400 mt-1.5">Blokların bu anda görünür olup olmadığı test edilir.</p>
+          </div>
+        </div>
+        <div className="rounded-md border border-[#E2E8F0] bg-slate-50 px-4 py-3 text-xs text-slate-600">
+          <span className="font-semibold">{bolumAdi(bolum)}</span> bölümünde, <span className="nums font-semibold">{sim}</span> itibarıyla{' '}
+          <span className="font-bold text-brand">{simdilik.length}</span> blok görünür olur.
+        </div>
+        {konumlar.map((konum) => {
+          const konumdakiler = simdilik.filter((b) => b.placement === konum).sort((a, b) => a.sort_order - b.sort_order);
+          return (
+            <div key={konum}>
+              <div className="flex items-center gap-2 mb-2">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-navy-900">
+                  {BLOK_KONUMLARI.find((k) => k.value === konum)?.label}
+                </h3>
+                <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-500">{konumdakiler.length}</span>
+              </div>
+              {konumdakiler.length === 0 ? (
+                <p className="text-xs text-slate-400 px-1">Bu konumda görünecek blok yok.</p>
+              ) : (
+                <ul className="grid gap-3 sm:grid-cols-2">
+                  {konumdakiler.map((b) => (
+                    <li key={b.id} className="flex items-center gap-3 rounded-md border border-[#E2E8F0] p-2.5">
+                      <div className="w-16 h-10 shrink-0 rounded overflow-hidden bg-slate-100 flex items-center justify-center">
+                        {b.kind === 'gorsel' ? (
+                          <img src={b.media_url} alt="" className="h-full w-full object-cover" />
+                        ) : (
+                          <Film className="h-4 w-4 text-slate-400" />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[13px] font-semibold text-navy-900 truncate">{b.title || 'İsimsiz blok'}</p>
+                        <p className="text-[11px] text-slate-400 nums">Sıra: {b.sort_order}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 
 function BlokForm({
-  mevcut, onKaydet, onIptal,
+  mevcut, sablonlar, bastanSablon, onSablonKaydet, onKaydet, onIptal,
 }: {
   mevcut: DbPlacementBlock | null;
+  sablonlar: DbBlockTemplate[];
+  bastanSablon: DbBlockTemplate | null;
+  onSablonKaydet: () => void;
   onKaydet: () => void;
   onIptal: () => void;
 }) {
@@ -1763,6 +1929,37 @@ function BlokForm({
   const [gorselYukleniyor, setGorselYukleniyor] = useState(false);
   const [kaydediliyor, setKaydediliyor] = useState(false);
   const [hata, setHata] = useState<string | null>(null);
+  const [sablonAdi, setSablonAdi] = useState('');
+  const [sablonKaydediliyor, setSablonKaydediliyor] = useState(false);
+
+  useEffect(() => {
+    if (!mevcut && bastanSablon) {
+      setForm((f) => ({
+        ...f,
+        kind: bastanSablon.data.kind,
+        title: bastanSablon.data.title,
+        media_url: bastanSablon.data.media_url,
+        link_url: bastanSablon.data.link_url,
+        placement: bastanSablon.data.placement,
+        section_filter: bastanSablon.data.section_filter,
+      }));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const sablonYukle = (sablonId: string) => {
+    const s = sablonlar.find((x) => x.id === sablonId);
+    if (!s) return;
+    setForm((f) => ({
+      ...f,
+      kind: s.data.kind,
+      title: s.data.title,
+      media_url: s.data.media_url,
+      link_url: s.data.link_url,
+      placement: s.data.placement,
+      section_filter: s.data.section_filter,
+    }));
+  };
 
   const gorselYukle = async (file: File) => {
     setGorselYukleniyor(true);
@@ -1813,6 +2010,32 @@ function BlokForm({
     onKaydet();
   };
 
+  const sablonOlarakKaydet = async () => {
+    if (!form.media_url.trim()) {
+      setHata('Şablon olarak kaydetmeden önce görsel/video alanını doldurun.');
+      return;
+    }
+    if (!sablonAdi.trim()) return;
+    setSablonKaydediliyor(true);
+    setHata(null);
+    try {
+      await saveBlockTemplate(sablonAdi, {
+        kind: form.kind,
+        title: form.title.trim(),
+        media_url: form.media_url.trim(),
+        link_url: form.link_url.trim(),
+        placement: form.placement,
+        section_filter: form.section_filter,
+      });
+      onSablonKaydet();
+      setSablonAdi('');
+    } catch {
+      setHata('Şablon kaydedilemedi. Lütfen tekrar deneyin.');
+    } finally {
+      setSablonKaydediliyor(false);
+    }
+  };
+
   return (
     <div className="bg-white rounded-lg border border-[#E2E8F0] overflow-hidden">
       <div className="flex items-center justify-between px-5 py-4 border-b border-[#E2E8F0] bg-navy-900">
@@ -1825,6 +2048,28 @@ function BlokForm({
       </div>
       <form onSubmit={kaydet} className="p-5 lg:p-6 space-y-5">
         {hata && <div className="rounded-md bg-red-50 border border-red-200 px-4 py-3 text-sm text-loss">{hata}</div>}
+        {!mevcut && sablonlar.length > 0 && (
+          <div className="rounded-md border border-[#E2E8F0] bg-slate-50 p-4">
+            <Label>
+              <span className="flex items-center gap-1.5">
+                <Bookmark className="h-3.5 w-3.5 text-brand" /> Şablondan Hızlı Doldur
+              </span>
+            </Label>
+            <select
+              defaultValue=""
+              onChange={(e) => {
+                if (e.target.value) sablonYukle(e.target.value);
+                e.target.value = '';
+              }}
+              className={inputCls()}
+            >
+              <option value="">Şablon seçin (alanlar doldurulur)</option>
+              {sablonlar.map((s) => (
+                <option key={s.id} value={s.id}>{s.name}</option>
+              ))}
+            </select>
+          </div>
+        )}
         <div>
           <Label>Blok Türü</Label>
           <div className="grid grid-cols-2 gap-2">
@@ -1988,6 +2233,36 @@ function BlokForm({
             {form.active ? 'Aktif (sitede görünür)' : 'Kapalı (gizli)'}
           </button>
         </div>
+        {!mevcut && form.media_url.trim() && (
+          <div className="rounded-md border border-[#E2E8F0] bg-slate-50 p-4">
+            <Label>
+              <span className="flex items-center gap-1.5">
+                <Bookmark className="h-3.5 w-3.5 text-brand" /> Bu Ayarları Şablon Olarak Kaydet
+              </span>
+            </Label>
+            <div className="flex gap-2">
+              <input
+                value={sablonAdi}
+                onChange={(e) => setSablonAdi(e.target.value)}
+                placeholder="Şablon adı (örn: Bülten üstü banner)"
+                className={inputCls()}
+                maxLength={100}
+              />
+              <button
+                type="button"
+                onClick={sablonOlarakKaydet}
+                disabled={sablonKaydediliyor || !sablonAdi.trim()}
+                className="flex shrink-0 items-center gap-1.5 rounded-md bg-navy-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-navy-700 disabled:opacity-50"
+              >
+                {sablonKaydediliyor ? <Loader2 className="h-4 w-4 animate-spin" /> : <Bookmark className="h-4 w-4" />}
+                Şablon Kaydet
+              </button>
+            </div>
+            <p className="text-[11px] text-slate-400 mt-1.5 leading-relaxed">
+              Blok türü, görsel/video, başlık, konum ve bülten seçimi kaydedilir; tarih aralığı şablona dahil edilmez.
+            </p>
+          </div>
+        )}
         <div className="flex items-center gap-3 border-t border-[#E2E8F0] pt-4">
           <button type="submit" disabled={kaydediliyor} className="flex items-center gap-2 rounded-md bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark disabled:opacity-60">
             {kaydediliyor ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}

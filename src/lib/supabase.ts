@@ -373,3 +373,38 @@ export async function fetchActivePlacementBlocks(): Promise<DbPlacementBlock[]> 
   if (error) throw error;
   return (data ?? []) as DbPlacementBlock[];
 }
+
+export interface BlokSablonVerisi {
+  kind: BlokTuru;
+  title: string;
+  media_url: string;
+  link_url: string;
+  placement: BlokKonumu;
+  section_filter: string;
+}
+
+export interface DbBlockTemplate {
+  id: string;
+  name: string;
+  data: BlokSablonVerisi;
+  created_at: string;
+}
+
+export async function fetchBlockTemplates(): Promise<DbBlockTemplate[]> {
+  const { data, error } = await supabase
+    .from('block_templates')
+    .select('*')
+    .order('name', { ascending: true });
+  if (error) throw error;
+  return (data ?? []) as DbBlockTemplate[];
+}
+
+export async function saveBlockTemplate(name: string, data: BlokSablonVerisi): Promise<void> {
+  const { error } = await supabase.from('block_templates').insert({ name: name.trim(), data });
+  if (error) throw error;
+}
+
+export async function deleteBlockTemplate(id: string): Promise<void> {
+  const { error } = await supabase.from('block_templates').delete().eq('id', id);
+  if (error) throw error;
+}
